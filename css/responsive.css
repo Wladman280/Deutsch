@@ -81,3 +81,15 @@ img { max-width: 100%; }
 
 .review .testimonial { white-space: pre-line; }
 .reviews-error { color: #fff; text-align: center; }
+
+/* услуги и запись */
+.cta, .cta:link, .cta:visited, .cta:hover, .cta:focus {
+    display: inline-block; margin-top: 20px; padding: 14px 28px;
+    background: #F78536; color: #fff; border-radius: 30px;
+    font-family: 'Roboto', sans-serif; font-weight: 700; text-transform: uppercase; text-decoration: none;
+}
+.offer { margin-bottom: 40px; padding: 20px 15px 30px; background: rgba(43, 68, 80, 0.9); border-radius: 10px; color: #fff; text-align: center; }
+.offer h2 { font-size: 28px; }
+.offer-list { display: flex; flex-wrap: wrap; gap: 12px; margin: 0 0 16px; padding: 0; list-style: none; }
+.offer-list li { flex: 1 1 200px; padding: 16px; background: rgba(0, 0, 0, 0.35); border-radius: 10px; }
+.offer-list b { display: block; margin-bottom: 6px; color: #F78536; font-size: 18px; }
