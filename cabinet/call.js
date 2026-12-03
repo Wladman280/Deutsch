@@ -14,16 +14,35 @@
     function encode(desc) {
         var bytes = new TextEncoder().encode(JSON.stringify(desc));
         return pipe(bytes, new CompressionStream('gzip')).then(function (buf) {
-            return btoa(String.fromCharCode.apply(null, new Uint8Array(buf)));
+            return 'DE1.' + btoa(String.fromCharCode.apply(null, new Uint8Array(buf))) + '.END';
         });
     }
+    // ошибка с понятным текстом для пользователя
+    function problem(text) {
+        var e = new Error(text);
+        e.friendly = true;
+        return e;
+    }
     function decode(code, type) {
+        // мессенджеры добавляют переносы, невидимые знаки, имя и время
+        var clean = code.replace(/[\s\u200B-\u200D\u2060\uFEFF]/g, '');
+        var found = clean.match(/DE1\.([A-Za-z0-9+\/=]+)\.END/);
         return Promise.resolve().then(function () {
-            var bytes = Uint8Array.from(atob(code.replace(/\s/g, '')), function (c) { return c.charCodeAt(0); });
+            if (!clean) throw problem('Поле пустое: вставьте код собеседника.');
+            if (!found) {
+                throw problem(clean.indexOf('DE1.') !== -1
+                    ? 'Код скопирован не до конца: в конце должно быть .END. Вставлено знаков: ' + clean.length + '.'
+                    : 'Это не код звонка или у него отрезано начало (должно быть DE1.). Обновите страницу на обоих устройствах.');
+            }
+            var bytes = Uint8Array.from(atob(found[1]), function (c) { return c.charCodeAt(0); });
             return pipe(bytes, new DecompressionStream('gzip'));
         }).then(function (buf) {
             var desc = JSON.parse(new TextDecoder().decode(buf));
-            if (desc.type !== type) throw new Error('type');
+            if (desc.type !== type) {
+                throw problem(type === 'answer'
+                    ? 'Это код начала звонка, а нужен ответный. Собеседник должен нажать «Мне прислали код», а не «Я начинаю звонок».'
+                    : 'Это ответный код, а нужен код начала звонка. Начинающий нажимает «Я начинаю звонок».');
+            }
             return desc;
         });
     }
@@ -106,9 +125,10 @@
             return pc.createAnswer().then(function (a) { return pc.setLocalDescription(a); }).then(showCode).then(function () {
                 if (pc.connectionState !== 'connected') status('Сразу отправьте ответный код собеседнику.');
             });
-        }).catch(function () {
+        }).catch(function (e) {
             button.disabled = false;
-            status('Код не подходит. Скопируйте его целиком.');
+            status(e && e.friendly ? e.message
+                : 'Код повреждён или не принят браузером (' + (e && e.name) + '). Начните звонок заново на обоих устройствах.');
         });
     };
 
