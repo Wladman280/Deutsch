@@ -102,3 +102,10 @@ img { max-width: 100%; }
 .review-form input:not([type=checkbox]), .review-form textarea { display: block; width: 100%; margin-top: 4px; padding: 10px; color: #222; font-size: 16px; border: 0; border-radius: 8px; }
 .review-form button { margin: 0 6px 10px 0; padding: 10px 18px; background: none; color: #fff; border: 1px solid #F78536; border-radius: 20px; }
 .review-form button[type=submit] { background: #F78536; }
+
+/* подробности о преподавателе */
+.more-info { margin: 16px 0; }
+.more-info > summary { display: block; padding: 12px 18px; color: #fff; background: rgba(0, 0, 0, 0.35); border: 1px solid #F78536; border-radius: 25px; text-align: center; font-weight: 700; cursor: pointer; }
+.more-info > summary::after { content: ' ▾'; }
+.more-info[open] > summary { margin-bottom: 16px; }
+.more-info[open] > summary::after { content: ' ▴'; }
