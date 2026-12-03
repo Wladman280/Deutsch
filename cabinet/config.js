@@ -3,5 +3,5 @@
 // Ключ service_role (secret) сюда вставлять НЕЛЬЗЯ: файл виден всем.
 window.CABINET = {
     URL: 'https://b9a2523710f7c1f5caa443037e56b143.supa.tatcloud.ru',
-    KEY: 'ВСТАВЬТЕ_ПУБЛИЧНЫЙ_КЛЮЧ'
+    KEY: 'sb_publishable_fuZlV97AiH5h9g5XuJLIjAjeJD9e'
 };
