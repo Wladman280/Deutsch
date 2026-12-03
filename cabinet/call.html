@@ -1,0 +1,49 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="robots" content="noindex,nofollow">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self'">
+  <title>Пробный видеозвонок</title>
+  <link rel="stylesheet" href="cabinet.css">
+</head>
+<body>
+  <header><a href="./">← В кабинет</a></header>
+  <p class="demo">Пробная версия. Видео идёт напрямую между устройствами и может не соединиться в некоторых сетях. Код содержит сетевой адрес: отправляйте его только собеседнику.</p>
+  <main>
+    <h2>Видеозвонок</h2>
+    <div class="videos">
+      <video id="remote" autoplay playsinline></video>
+      <video id="local" autoplay playsinline muted></video>
+    </div>
+    <p id="status" role="status"></p>
+
+    <div id="start">
+      <button type="button" id="create">Я начинаю звонок</button>
+      <button type="button" id="answer" class="plain">Мне прислали код</button>
+    </div>
+
+    <div id="out" class="card" hidden>
+      <label>Ваш код: отправьте его собеседнику
+        <textarea id="mycode" rows="4" readonly></textarea>
+      </label>
+      <button type="button" id="copy">Скопировать код</button>
+    </div>
+
+    <div id="in" class="card" hidden>
+      <label>Вставьте код собеседника
+        <textarea id="theircode" rows="4"></textarea>
+      </label>
+      <button type="button" id="connect">Соединить</button>
+    </div>
+
+    <p id="controls" hidden>
+      <button type="button" id="mic" class="plain">Выключить микрофон</button>
+      <button type="button" id="cam" class="plain">Выключить камеру</button>
+      <button type="button" id="end">Завершить</button>
+    </p>
+  </main>
+  <script src="call.js"></script>
+</body>
+</html>
