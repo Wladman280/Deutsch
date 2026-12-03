@@ -4,59 +4,26 @@
     "use strict";
     var CFG = window.CABINET;
     var ICE = [{ urls: 'stun:stun.l.google.com:19302' }];
-    var session = null, me = null, incoming = null;
+    var me = null, incoming = null;
     var pc = null, stream = null, timer = null;
     var attempt = 0; // растёт при каждом новом или завершённом звонке
     var $ = function (id) { return document.getElementById(id); };
     function status(text) { $('status').textContent = text; }
 
-    // --- запросы к базе ---
-    function request(path, method, body, headers) {
-        var h = Object.assign({ apikey: CFG.KEY, 'Content-Type': 'application/json' }, headers);
-        if (session) h.Authorization = 'Bearer ' + session.access_token;
-        return fetch(CFG.URL + path, { method: method || 'GET', headers: h, body: body && JSON.stringify(body) })
-            .then(function (r) {
-                return r.text().then(function (t) {
-                    if (!r.ok) throw Object.assign(new Error(t), { status: r.status });
-                    return t ? JSON.parse(t) : null;
-                });
-            });
-    }
-    function token(grant, body) {
-        var old = session;
-        session = null;
-        return request('/auth/v1/token?grant_type=' + grant, 'POST', body).then(function (s) {
-            session = s;
-        }, function (e) {
-            session = old;
-            throw e;
-        });
-    }
-    // токен живёт около часа: при отказе обновляем и повторяем
-    function api(path, method, body, headers) {
-        return request(path, method, body, headers).catch(function (e) {
-            if (e.status !== 401) throw e;
-            return token('refresh_token', { refresh_token: session.refresh_token }).then(function () {
-                return request(path, method, body, headers);
-            });
-        });
-    }
-
     // --- вход ---
+    function enter(profile) {
+        me = profile;
+        if (!me || !me.active) return status('Доступ ещё не включён. Напишите учителю.');
+        $('password').value = '';
+        $('login').hidden = true;
+        $('who').textContent = 'Вы вошли: ' + me.name;
+        lobby();
+    }
     $('login').onsubmit = function (e) {
         e.preventDefault();
         status('Вхожу…');
-        token('password', { email: $('email').value.trim(), password: $('password').value }).then(function () {
-            return api('/rest/v1/profiles?select=id,name,role,active&id=eq.' + session.user.id);
-        }).then(function (rows) {
-            me = rows[0];
-            if (!me || !me.active) return status('Доступ ещё не включён. Напишите учителю.');
-            $('password').value = '';
-            $('login').hidden = true;
-            $('who').textContent = 'Вы вошли: ' + me.name;
-            lobby();
-        }).catch(function (err) {
-            status(err.status === 400 ? 'Неверная почта или пароль.' : 'Нет связи с базой. Попробуйте ещё раз.');
+        account.login($('name').value, $('password').value).then(enter).catch(function (err) {
+            status(err.status === 400 ? 'Неверный ник или пароль.' : 'Нет связи с базой. Попробуйте ещё раз.');
         });
     };
 
@@ -64,7 +31,7 @@
         $('stage').hidden = true;
         $('lobby').hidden = false;
         $('join').hidden = true;
-        if (me.role === 'teacher') {
+        if (me.role !== 'student') {
             $('teacher').hidden = false;
             api('/rest/v1/profiles?select=id,name&role=eq.student&active=eq.true&order=name').then(function (list) {
                 $('student').textContent = '';
@@ -213,7 +180,7 @@
     }
     $('end').onclick = function () {
         stop();
-        if (me.role === 'teacher') api('/rest/v1/calls?student_id=eq.' + $('student').value, 'DELETE').catch(function () {});
+        if (me.role !== 'student') api('/rest/v1/calls?student_id=eq.' + $('student').value, 'DELETE').catch(function () {});
         lobby();
     };
     function toggle(button, kind, word) {
@@ -245,4 +212,5 @@
         $('login').hidden = true;
         status('Этот браузер не поддерживает звонок. Обновите его или используйте Телемост.');
     }
+    else account.restore().then(function (p) { if (p) enter(p); }).catch(function () {});
 })();
