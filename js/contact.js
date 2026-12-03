@@ -79,7 +79,10 @@
             $('#contact-loading').show();
 
             $.ajax({
-                url: 'contact.php', //  Убедитесь, что этот                    success: function (data) {
+                url: 'contact.php',
+                type: 'POST',
+                data: { name: contact_name, email: contact_email, phone: contact_phone, message: contact_msg },
+                success: function (data) {
                     data = jQuery.trim(data);
                     if (data === 'ok') {
                         $('#contact-error').hide();

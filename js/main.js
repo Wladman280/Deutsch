@@ -1,42 +1,27 @@
-(function() {
+(function ($) {
     "use strict";
-    $(window).load(function() {
-        $("#loader").fadeOut();
-        $("#mask").delay(1000).fadeOut("slow");
-    });
-    $(document).scroll(function() {
-        if ($(document).scrollTop() >= 1) {
-            $('.header-area').addClass('navbar-fixed-top');
-            $('html').addClass('has-fixed-nav');
-        } else {
-            $('.header-area').removeClass('navbar-fixed-top');
-            $('html').removeClass('has-fixed-nav');
+    $(function () {
+        $('#tab-container').easytabs({ updateHash: false });
+
+        var nav = $('.navigation-area'), toggle = $('.nav-toggle');
+        function setMenu(open) {
+            nav.toggleClass('open', open);
+            toggle.attr('aria-expanded', open);
         }
-    });
-    $(document).ready(function($) {
-        $('#tab-container').easytabs({
-            updateHash: false
+        toggle.on('click', function () { setMenu(!nav.hasClass('open')); });
+        nav.on('click', 'a', function () {
+            setMenu(false);
+            window.scrollTo(0, 0);
         });
-        $('.view-profile').click(function(e) {
-            e.preventDefault();
-            $('#tab-container').easytabs('select', '#profile');
+
+        $(document).on('scroll', function () {
+            $('.header-area').toggleClass('navbar-fixed-top', $(document).scrollTop() > 0);
         });
-    });
-    $(".nav-toggle").click(function() {
-        $(".navigation-area").toggle();
-    });
-    $('.carousel').carousel({
-        interval: 5000
-    })
-    $('.portfolio-gal').magnificPopup({
-        delegate: 'a',
-        type: 'image'
-    });
-    $("html").niceScroll({
-        cursorcolor: "#2B4450",
-        cursorwidth: "10px",
-        cursorborder: "1px solid #ccc",
-        cursorborderradius: "1px",
-        zindex: "99999"
+
+        // отзывы: раскрыть и свернуть
+        $('.review .more').on('click', function () {
+            var open = $(this).closest('.review').toggleClass('open').hasClass('open');
+            $(this).text(open ? 'Свернуть' : 'Читать полностью').attr('aria-expanded', open);
+        });
     });
 })(jQuery);
