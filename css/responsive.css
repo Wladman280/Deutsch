@@ -109,3 +109,4 @@ img { max-width: 100%; }
 .more-info > summary::after { content: ' ▾'; }
 .more-info[open] > summary { margin-bottom: 16px; }
 .more-info[open] > summary::after { content: ' ▴'; }
+.cta.cta-plain { margin-left: 8px; background: transparent; border: 2px solid #F78536; padding: 12px 26px; }
