@@ -93,3 +93,12 @@ img { max-width: 100%; }
 .offer-list { display: flex; flex-wrap: wrap; gap: 12px; margin: 0 0 16px; padding: 0; list-style: none; }
 .offer-list li { flex: 1 1 200px; padding: 16px; background: rgba(0, 0, 0, 0.35); border-radius: 10px; }
 .offer-list b { display: block; margin-bottom: 6px; color: #F78536; font-size: 18px; }
+
+/* форма отзыва */
+.review-form { margin: 24px 20px; color: #fff; text-align: left; }
+.review-form summary { display: block; width: fit-content; margin: 0 auto; padding: 12px 26px; background: #F78536; border-radius: 30px; font-weight: 700; cursor: pointer; }
+.review-form form { max-width: 560px; margin: 16px auto 0; }
+.review-form label { display: block; margin-bottom: 12px; }
+.review-form input:not([type=checkbox]), .review-form textarea { display: block; width: 100%; margin-top: 4px; padding: 10px; color: #222; font-size: 16px; border: 0; border-radius: 8px; }
+.review-form button { margin: 0 6px 10px 0; padding: 10px 18px; background: none; color: #fff; border: 1px solid #F78536; border-radius: 20px; }
+.review-form button[type=submit] { background: #F78536; }

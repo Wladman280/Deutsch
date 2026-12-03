@@ -114,6 +114,25 @@
                 <h3>И их отзывы</h3>
               </div>
               <div class="reviews profile-middle-content" id="reviews"></div>
+              <details class="review-form">
+                <summary>Оставить отзыв</summary>
+                <form id="review-form">
+                  <label>Имя (можно только имя или псевдоним)
+                    <input name="author" maxlength="60" required>
+                  </label>
+                  <label>Отзыв
+                    <textarea name="text" rows="6" maxlength="3000" required></textarea>
+                  </label>
+                  <label class="consent">
+                    <input type="checkbox" required>
+                    Согласен(на) на публикацию этого имени и отзыва на сайте. Если мне нет 18 лет, родители тоже согласны.
+                  </label>
+                  <button type="submit">Отправить на проверку</button>
+                  <button type="button" id="review-copy">Скопировать текст</button>
+                  <p>Откроется ваша почта с готовым письмом: нажмите в ней «Отправить». Если почта не открылась, скопируйте текст и отправьте на delanguage29@mail.ru. Отзыв появится на сайте после проверки.</p>
+                  <p id="review-status" role="status"></p>
+                </form>
+              </details>
             </div>
           </article>
           <article class="common-inner animated clearfix" id="resume">
@@ -362,5 +381,6 @@
   <script type="text/javascript" src="js/jquery.easytabs.js"></script> 
   <script type="text/javascript" src="js/main.js"></script>
   <script type="text/javascript" src="js/reviews.js"></script>
+  <script type="text/javascript" src="js/review-form.js"></script>
 </body>
 </html>
