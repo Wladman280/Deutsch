@@ -133,7 +133,7 @@
                 }
             };
             var second = card('Способ 2. Прямой звонок (пробный)', ['Без сервера: собеседники один раз обмениваются кодами.']);
-            button(second, 'Открыть видеозвонок', function () { open('call.html'); });
+            button(second, 'Открыть видеозвонок', function () { open('call.html?v=3'); });
         },
         'Ученики': function () {
             db.students.forEach(function (s) { card(s, []); });
