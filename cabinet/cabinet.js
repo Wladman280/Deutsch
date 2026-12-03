@@ -3,9 +3,9 @@
     "use strict";
     var db = {
         students: ['Ученик 1', 'Ученик 2'],
-        lessons: [{ title: 'Артикли', text: 'der, die, das: правила и примеры.', file: 'artikel.pdf' }],
+        lessons: [{ student: 'Ученик 1', title: 'Артикли', text: 'der, die, das: правила и примеры.', file: 'artikel.pdf' }],
         tasks: [{ student: 'Ученик 1', title: 'Мой день', text: 'Напишите 5 предложений о своём дне.', answer: '', comment: '' }],
-        chats: { 'Ученик 1': [{ from: 'Учитель', text: 'Hallo! Wie geht\'s?' }], 'Ученик 2': [], 'Группа': [] }
+        chats: { 'Ученик 1': [{ from: 'Учитель', text: 'Hallo! Wie geht\'s?' }], 'Ученик 2': [] }
     };
     var TEACHER = 'Учитель', user = null, tab = '', room = '';
     var view = document.getElementById('view'), tabs = document.getElementById('tabs');
@@ -50,12 +50,8 @@
     var pages = {
         'Чат': function () {
             if (user === TEACHER) {
-                Object.keys(db.chats).forEach(function (name) {
+                db.students.forEach(function (name) {
                     button(view, name, function () { room = name; render(); }, name === room ? '' : 'plain');
-                });
-            } else {
-                [user, 'Группа'].forEach(function (name) {
-                    button(view, name === user ? 'Учитель' : name, function () { room = name; render(); }, name === room ? '' : 'plain');
                 });
             }
             db.chats[room].forEach(function (m) {
@@ -67,10 +63,12 @@
             });
         },
         'Уроки': function () {
-            db.lessons.forEach(function (l) { card(l.title, [l.text, l.file && 'Файл: ' + l.file]); });
+            db.lessons.filter(function (l) { return user === TEACHER || l.student === user; }).forEach(function (l) {
+                card(l.title, [user === TEACHER && 'Ученик: ' + l.student, l.text, l.file && 'Файл: ' + l.file]);
+            });
             if (user === TEACHER) {
-                form(view, [['Тема урока', 'input'], ['Описание и ссылки', 'textarea']], 'Добавить урок', function (v) {
-                    db.lessons.push({ title: v[0], text: v[1] });
+                form(view, [['Ученик', 'select', db.students], ['Тема урока', 'input'], ['Описание и ссылки', 'textarea']], 'Добавить урок', function (v) {
+                    db.lessons.push({ student: v[0], title: v[1], text: v[2] });
                 });
             }
             el(view, 'p', 'Загрузка файлов появится после подключения сервера.');
