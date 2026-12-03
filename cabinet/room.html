@@ -1,0 +1,46 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="robots" content="noindex,nofollow">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self'; connect-src https://b9a2523710f7c1f5caa443037e56b143.supa.tatcloud.ru">
+  <title>Видеоурок</title>
+  <link rel="stylesheet" href="cabinet.css">
+</head>
+<body>
+  <header><a href="./">← В кабинет</a></header>
+  <main>
+    <h2>Видеоурок</h2>
+    <form id="login" class="card">
+      <label>Эл. почта <input id="email" type="email" autocomplete="username" required></label>
+      <label>Пароль <input id="password" type="password" autocomplete="current-password" required></label>
+      <button>Войти</button>
+    </form>
+
+    <div id="lobby" hidden>
+      <p id="who"></p>
+      <div id="teacher" class="card" hidden>
+        <label>Ученик <select id="student"></select></label>
+        <button type="button" id="call">Позвонить</button>
+      </div>
+      <button type="button" id="join" hidden>Ответить на вызов</button>
+    </div>
+
+    <div id="stage" hidden>
+      <div class="videos">
+        <video id="remote" autoplay playsinline></video>
+        <video id="local" autoplay playsinline muted></video>
+      </div>
+      <p>
+        <button type="button" id="mic" class="plain">Выключить микрофон</button>
+        <button type="button" id="cam" class="plain">Выключить камеру</button>
+        <button type="button" id="end">Завершить</button>
+      </p>
+    </div>
+    <p id="status" role="status"></p>
+  </main>
+  <script src="config.js?v=1"></script>
+  <script src="room.js?v=1"></script>
+</body>
+</html>
