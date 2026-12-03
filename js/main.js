@@ -19,7 +19,7 @@
         });
 
         // отзывы: раскрыть и свернуть
-        $('.review .more').on('click', function () {
+        $(document).on('click', '.review .more', function () {
             var open = $(this).closest('.review').toggleClass('open').hasClass('open');
             $(this).text(open ? 'Свернуть' : 'Читать полностью').attr('aria-expanded', open);
         });

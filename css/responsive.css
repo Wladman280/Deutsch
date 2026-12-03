@@ -78,3 +78,6 @@ img { max-width: 100%; }
     h1 { font-size: clamp(30px, 11vw, 50px); }
     h1 span { font-size: 28px; }
 }
+
+.review .testimonial { white-space: pre-line; }
+.reviews-error { color: #fff; text-align: center; }

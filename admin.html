@@ -1,0 +1,52 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="robots" content="noindex,nofollow">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' blob: https://raw.githubusercontent.com; connect-src https://api.github.com; style-src 'self' 'unsafe-inline'">
+  <title>Редактор отзывов</title>
+  <style>
+    * { box-sizing: border-box; }
+    body { margin: 0 auto; max-width: 720px; padding: 16px; font: 16px/1.5 system-ui, sans-serif; background: #2b4450; color: #fff; }
+    h1 { font-size: 24px; }
+    a { color: #ffb27a; }
+    input, textarea { width: 100%; padding: 10px; margin: 4px 0 12px; font: inherit; border: 1px solid #ccc; border-radius: 8px; }
+    textarea { min-height: 160px; resize: vertical; }
+    button { padding: 10px 16px; margin: 0 6px 8px 0; font: inherit; border: 0; border-radius: 8px; background: #f78536; color: #fff; cursor: pointer; }
+    button.plain { background: rgba(255,255,255,.18); }
+    button:disabled { opacity: .5; cursor: default; }
+    .item { padding: 14px; margin: 14px 0; background: rgba(0,0,0,.3); border-radius: 12px; }
+    .item img { width: 72px; height: 72px; object-fit: cover; border-radius: 50%; display: block; margin-bottom: 8px; }
+    .bar { position: sticky; bottom: 0; padding: 12px 0; background: #2b4450; }
+    #status { min-height: 24px; font-weight: 700; }
+    [hidden] { display: none !important; }
+  </style>
+</head>
+<body>
+  <h1>Редактор отзывов</h1>
+  <p><a href="./">← на сайт</a></p>
+
+  <form id="login">
+    <label>Ключ доступа GitHub (token)
+      <input id="token" type="password" autocomplete="off" required>
+    </label>
+    <button>Войти</button>
+    <p>Ключ создаётся на github.com: Settings → Developer settings → Fine-grained tokens.
+       Дайте ему доступ только к репозиторию <b>Deutsch</b> и право <b>Contents: Read and write</b>.
+       Ключ нигде не сохраняется: после закрытия страницы его нужно ввести снова.</p>
+  </form>
+
+  <main id="editor" hidden>
+    <button type="button" id="add">+ Добавить отзыв</button>
+    <div id="list"></div>
+    <div class="bar">
+      <button type="button" id="save">Сохранить на сайт</button>
+      <button type="button" id="logout" class="plain">Выйти</button>
+    </div>
+  </main>
+
+  <p id="status" role="status"></p>
+  <script src="js/admin.js"></script>
+</body>
+</html>
