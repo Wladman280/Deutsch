@@ -1,0 +1,20 @@
+* { box-sizing: border-box; }
+body { margin: 0; font: 16px/1.5 Roboto, system-ui, sans-serif; background: #2b4450; color: #fff; }
+header { display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 14px 16px; background: #1f323b; }
+header a { color: #f78536; font-weight: 700; text-transform: uppercase; text-decoration: none; }
+.demo { margin: 0; padding: 8px 16px; background: #fff3cd; color: #4a3b00; font-size: 14px; }
+nav, main { max-width: 760px; margin: 0 auto; padding: 0 16px; }
+nav { display: flex; flex-wrap: wrap; gap: 8px; padding-top: 14px; }
+main { padding-bottom: 40px; }
+button { padding: 10px 16px; font: inherit; color: #fff; background: #f78536; border: 0; border-radius: 22px; cursor: pointer; }
+nav button, button.plain, header button { background: rgba(255,255,255,.15); }
+nav button[aria-current] { background: #f78536; }
+.card { margin: 14px 0; padding: 14px; background: rgba(0,0,0,.3); border-radius: 12px; overflow-wrap: anywhere; }
+.card h3 { margin: 0 0 6px; color: #f78536; }
+.card p { margin: 4px 0; white-space: pre-line; }
+input, textarea, select { display: block; width: 100%; margin: 4px 0 10px; padding: 10px; font: inherit; border: 0; border-radius: 8px; }
+.msg { max-width: 85%; width: fit-content; margin: 8px 0; padding: 8px 12px; background: rgba(0,0,0,.35); border-radius: 12px; white-space: pre-line; overflow-wrap: anywhere; }
+.msg.mine { margin-left: auto; background: #a85a22; }
+.msg small { display: block; opacity: .75; }
+[hidden] { display: none !important; }
+.link { color: #ffb27a; }
