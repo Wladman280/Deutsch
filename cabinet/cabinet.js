@@ -7,6 +7,8 @@
         tasks: [{ student: 'Ученик 1', title: 'Мой день', text: 'Напишите 5 предложений о своём дне.', answer: '', comment: '' }],
         chats: { 'Ученик 1': [{ from: 'Учитель', text: 'Hallo! Wie geht\'s?' }], 'Ученик 2': [] }
     };
+    var HOSTS = ['telemost.yandex.ru', 'telemost.360.yandex.ru'];
+    var links = {};   // ученик -> ссылка на урок
     var TEACHER = 'Учитель', user = null, tab = '', room = '';
     var view = document.getElementById('view'), tabs = document.getElementById('tabs');
 
@@ -46,6 +48,17 @@
         lines.filter(Boolean).forEach(function (t) { el(c, 'p', t); });
         return c;
     }
+
+    // только ссылки Яндекс Телемоста; иначе пустая строка
+    function telemost(text) {
+        try {
+            var url = new URL(text);
+            return url.protocol === 'https:' && HOSTS.indexOf(url.hostname) !== -1 ? url.href : '';
+        } catch (e) {
+            return '';
+        }
+    }
+    function open(url) { window.open(url, '_blank', 'noopener,noreferrer'); }
 
     var pages = {
         'Чат': function () {
@@ -89,7 +102,37 @@
             }
         },
         'Звонок': function () {
-            card('Видеоурок', ['Здесь будет кнопка видеозвонка. В демо звонки не работают: камера и микрофон не включаются.']);
+            var first = card('Способ 1. Яндекс Телемост', []);
+            if (user !== TEACHER && links[user]) {
+                el(first, 'p', 'Учитель прислал ссылку на урок.');
+                button(first, 'Войти на урок', function () { open(links[user]); });
+            }
+            var f = el(first, 'form');
+            var student;
+            if (user === TEACHER) {
+                el(f, 'p', 'Создайте встречу в Телемосте, скопируйте ссылку и вставьте сюда.');
+                button(f, 'Открыть Телемост', function () { open('https://telemost.yandex.ru/'); }, 'plain');
+                student = el(el(f, 'label', 'Ученик'), 'select');
+                db.students.forEach(function (name) { el(student, 'option', name); });
+            }
+            var input = el(el(f, 'label', 'Ссылка на урок'), 'input');
+            input.type = 'url';
+            input.required = true;
+            el(f, 'button', user === TEACHER ? 'Передать ученику (демо)' : 'Перейти по ссылке');
+            var status = el(f, 'p');
+            f.onsubmit = function (e) {
+                e.preventDefault();
+                var url = telemost(input.value.trim());
+                if (!url) {
+                    status.textContent = 'Это не ссылка Телемоста. Скопируйте её целиком.';
+                } else if (user === TEACHER) {
+                    links[student.value] = url;
+                    status.textContent = 'В демо ссылка видна только здесь. Настоящему ученику отправьте её сообщением.';
+                } else {
+                    open(url);
+                }
+            };
+            card('Способ 2. Звонок внутри кабинета', ['Появится после подключения сервера. Сейчас камера и микрофон не включаются.']);
         },
         'Ученики': function () {
             db.students.forEach(function (s) { card(s, []); });
