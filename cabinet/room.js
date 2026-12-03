@@ -1,5 +1,5 @@
 // Видеозвонок учитель ↔ ученик. Коды соединения передаются через таблицу calls,
-// видео идёт напрямую между устройствами (WebRTC).
+// видео идёт напрямую или через TURN-сервер (WebRTC).
 (function () {
     "use strict";
     var CFG = window.CABINET;
@@ -104,20 +104,26 @@
         $('mic').textContent = 'Выключить микрофон';
         $('cam').textContent = 'Выключить камеру';
         status('Разрешите доступ к камере и микрофону…');
-        return navigator.mediaDevices.getUserMedia({ video: true, audio: true }).then(function (s) {
+        // временный пароль TURN; если сервер не настроен, пробуем соединиться напрямую
+        var relay = api('/rest/v1/rpc/turn_credentials', 'POST', {}).catch(function () { return null; });
+        return Promise.all([navigator.mediaDevices.getUserMedia({ video: true, audio: true }), relay]).then(function (got) {
+            var s = got[0], turn = got[1];
             if (mine !== attempt) {
                 s.getTracks().forEach(function (t) { t.stop(); });
                 throw new Error('cancelled');
             }
             stream = s;
             $('local').srcObject = s;
-            pc = new RTCPeerConnection({ iceServers: ICE });
+            var config = { iceServers: turn ? ICE.concat([turn]) : ICE };
+            // room.html?relay=1: проверка, что звонок идёт через TURN
+            if (location.search.indexOf('relay=1') !== -1) config.iceTransportPolicy = 'relay';
+            pc = new RTCPeerConnection(config);
             s.getTracks().forEach(function (t) { pc.addTrack(t, s); });
             pc.ontrack = function (e) { $('remote').srcObject = e.streams[0]; };
             pc.onconnectionstatechange = function () {
                 var state = this.connectionState;
                 if (state === 'connected') status('Соединено.');
-                else if (state === 'failed') status('Не удалось соединиться напрямую. Попробуйте другую сеть или Телемост.');
+                else if (state === 'failed') status('Не удалось соединиться. Попробуйте другую сеть или Телемост.');
                 else if (state === 'disconnected') status('Связь прервалась или собеседник вышел.');
             };
             return mine;

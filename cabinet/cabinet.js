@@ -133,7 +133,7 @@
                 }
             };
             var account = card('Звонок по входу в аккаунт', ['Для учителя и учеников с паролем.']);
-            button(account, 'Открыть видеоурок', function () { open('room.html?v=2'); });
+            button(account, 'Открыть видеоурок', function () { open('room.html?v=3'); });
             var second = card('Способ 2. Прямой звонок (пробный)', ['Без сервера: собеседники один раз обмениваются кодами.']);
             button(second, 'Открыть видеозвонок', function () { open('call.html?v=3'); });
         },
