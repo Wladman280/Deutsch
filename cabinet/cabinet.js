@@ -42,7 +42,7 @@
             e.preventDefault();
             var values = {};
             Object.keys(inputs).forEach(function (k) { values[k] = inputs[k].value.trim(); });
-            if (!Object.keys(values).every(function (k) { return values[k]; })) return;
+            if (!Object.keys(values).every(function (k) { return values[k] || !inputs[k].required; })) return;
             send.disabled = true;
             status('');
             done(values).then(function () { f.reset(); }).catch(failed).then(function () { send.disabled = false; });
@@ -562,22 +562,111 @@
         });
     };
 
-    function remove(card, table, id, what) {
-        button(card, 'Удалить', function () {
-            if (window.confirm('Удалить ' + what + '?')) rest(table + '?id=eq.' + id, 'DELETE').then(render).catch(failed);
+    // ---------- файлы в заданиях и материалах ----------
+    var drafts = {}; // набранный, но не отправленный ответ не пропадает при загрузке файла
+    function attachments() { // null, пока в базе не выполнен db/files.sql
+        return rest('attachments?select=*&order=id.asc').catch(function (e) {
+            if (/attachments|schema cache/i.test(e.message)) return null;
+            throw e;
+        });
+    }
+    function tooBig(files) {
+        var big = files.filter(function (f) { return f.size > MAX_FILE; })[0];
+        return big ? new Error('файл «' + big.name + '» больше 20 МБ') : null;
+    }
+    // owner: { student_id, task_id или lesson_id }; файлы загружаются по очереди
+    function addFiles(owner, files) {
+        var error = tooBig(files);
+        if (error) return Promise.reject(error);
+        return files.reduce(function (queue, file) {
+            return queue.then(function () {
+                status('Загружаю «' + file.name + '»…');
+                var ext = (/\.[a-z0-9]{1,8}$/i.exec(file.name) || [''])[0].toLowerCase();
+                var path = owner.student_id + (teacher() ? '/files/' : '/answers/') + crypto.randomUUID() + ext;
+                return storage('chat/' + path, file).then(function () {
+                    return rest('attachments', 'POST', Object.assign({
+                        by_student: !teacher(), file_path: path, file_name: file.name.slice(-255),
+                        file_type: (file.type || '').split(';')[0].slice(0, 150), file_size: file.size
+                    }, owner));
+                });
+            });
+        }, Promise.resolve());
+    }
+    // перерисовать раздел и, если была ошибка, показать её после перерисовки
+    function finish(e) { render(); if (e) failed(e); }
+    function filePicker(parent) {
+        var input = el(parent, 'input');
+        input.type = 'file';
+        input.multiple = true;
+        return input;
+    }
+    function attachButton(card, owner, label) {
+        var input = filePicker(card);
+        input.hidden = true;
+        var b = button(el(card, 'p', '', 'row'), label, function () { input.click(); }, 'plain');
+        input.onchange = function () {
+            var files = Array.from(input.files);
+            input.value = '';
+            if (!files.length) return;
+            b.disabled = true;
+            addFiles(owner, files).then(function () { finish(); }, finish);
+        };
+    }
+    function showFiles(card, files, removable) {
+        files.forEach(function (f) {
+            var line = el(card, 'div', '', 'row attach');
+            attachment(line, f, function () {});
+            if (f.file_type && /^(image|audio)\//.test(f.file_type)) el(line, 'small', f.file_name);
+            if (!removable(f)) return;
+            button(line, 'Убрать файл', function () {
+                if (!window.confirm('Убрать файл «' + f.file_name + '»?')) return;
+                removeFile(f.file_path).then(function (ok) {
+                    if (!ok) throw new Error('файл не удалился из хранилища');
+                    return rest('attachments?id=eq.' + f.id, 'DELETE');
+                }).then(function () { finish(); }).catch(finish);
+            }, 'plain');
+        });
+    }
+    function remove(card, table, id, what, files) {
+        button(card, 'Удалить ' + what, function () {
+            if (!window.confirm('Удалить ' + what + (files.length ? ' вместе с файлами' : '') + '?')) return;
+            // сначала файлы из хранилища: вместе со строкой пропали бы и их адреса
+            files.reduce(function (queue, f) {
+                return queue.then(function () { return removeFile(f.file_path); }).then(function (ok) {
+                    if (!ok) throw new Error('файл «' + f.file_name + '» не удалился из хранилища');
+                });
+            }, Promise.resolve()).then(function () { return rest(table + '?id=eq.' + id, 'DELETE'); })
+                .then(function () { finish(); }).catch(finish);
         }, 'plain');
     }
     // форма «выдать ученику» для заданий и материалов
-    function give(box, list, title, table, label) {
+    function give(box, list, title, table, label, withFiles) {
         if (!list.length) return el(box, 'p', 'Пока нет учеников.');
-        form(box, title, [
+        var picked;
+        var inputs = form(box, title, [
             ['student_id', 'Кому', 'select'],
             ['title', 'Название', 'input', { maxLength: 200 }],
-            ['body', 'Текст и ссылки', 'textarea', { rows: 4, maxLength: 10000 }]
-        ], label, function (v) { return rest(table, 'POST', v).then(render); });
-        var select = box.lastChild.querySelector('select');
-        list.forEach(function (u) { select.add(new Option(u.name, u.id)); });
+            ['body', 'Текст и ссылки', 'textarea', { rows: 4, maxLength: 10000, required: false }]
+        ], label, function (v) {
+            var files = picked ? Array.from(picked.files) : [];
+            var error = tooBig(files);
+            if (error) return Promise.reject(error);
+            return rest(table, 'POST', v, { Prefer: 'return=representation' }).then(function (rows) {
+                var owner = { student_id: v.student_id };
+                owner[table === 'tasks' ? 'task_id' : 'lesson_id'] = rows[0].id;
+                // запись уже создана: при сбое файла не повторяем её, а показываем в списке
+                return addFiles(owner, files).then(function () { finish(); }, finish);
+            });
+        });
+        var f = inputs.title.form;
+        if (withFiles) {
+            var wrap = el(f, 'label', 'Файлы (до 20 МБ каждый)');
+            picked = filePicker(wrap);
+            f.insertBefore(wrap, wrap.previousElementSibling); // перед кнопкой отправки
+        }
+        list.forEach(function (u) { inputs.student_id.add(new Option(u.name, u.id)); });
     }
+    var NO_FILES = 'Файлы пока не настроены: выполните в базе db/files.sql.';
     // текст со ссылками: https-адреса становятся кликабельными
     function rich(parent, text) {
         var p = el(parent, 'p');
@@ -593,46 +682,67 @@
     }
 
     pages.tasks = function (box) {
-        return Promise.all([rest('tasks?select=*&order=id.desc'), teacher() ? students() : []]).then(function (got) {
-            var list = got[1], who = names(list);
-            if (teacher()) give(box, list, 'Новое задание', 'tasks', 'Выдать задание');
+        return Promise.all([rest('tasks?select=*&order=id.desc'), teacher() ? students() : [], attachments()]).then(function (got) {
+            var list = got[1], who = names(list), all = got[2];
+            if (teacher() && !all) el(box, 'p', NO_FILES, 'warn');
+            if (teacher()) give(box, list, 'Новое задание', 'tasks', 'Выдать задание', !!all);
             if (!got[0].length) el(box, 'p', 'Заданий пока нет.');
             got[0].forEach(function (t) {
                 var c = el(box, 'div', '', 'card');
-                el(c, 'h3', t.title + ' · ' + (t.comment ? 'Проверено преподавателем' : t.answer ? 'Ожидает проверки' : 'Не отправлено'));
+                var files = (all || []).filter(function (f) { return f.task_id === t.id; });
+                var given = files.filter(function (f) { return !f.by_student; });
+                var sent = files.filter(function (f) { return f.by_student; });
+                var answered = !!(t.answer || sent.length);
+                var owner = { student_id: t.student_id, task_id: t.id };
+                el(c, 'h3', t.title + ' · ' + (t.comment ? 'Проверено преподавателем' : answered ? 'Ожидает проверки' : 'Не отправлено'));
                 if (teacher()) el(c, 'p', 'Кому: ' + (who[t.student_id] || '—'));
                 rich(c, t.body);
+                showFiles(c, given, teacher);
                 if (t.answer) rich(c, 'Ответ: ' + t.answer);
+                if (sent.length) el(c, 'p', 'Файлы ученика:');
+                showFiles(c, sent, function () { return teacher() || !t.comment; });
                 if (t.comment) rich(c, 'Комментарий: ' + t.comment);
                 if (!teacher() && !t.comment) {
+                    if (all) attachButton(c, owner, 'Прикрепить файл к ответу');
                     var i = form(c, '', [['a', t.answer ? 'Исправить ответ' : 'Ваш ответ', 'textarea', { rows: 3, maxLength: 10000 } ]], 'Отправить ответ', function (v) {
-                        return rpc('submit_answer', { task_id: t.id, answer_text: v.a }).then(render);
+                        return rpc('submit_answer', { task_id: t.id, answer_text: v.a }).then(function () {
+                            delete drafts[t.id];
+                            render();
+                        });
                     });
-                    i.a.value = t.answer;
+                    i.a.value = t.id in drafts ? drafts[t.id] : t.answer;
+                    i.a.oninput = function () { drafts[t.id] = i.a.value; };
                 }
                 if (teacher()) {
-                    if (t.answer && !t.comment) {
+                    if (all) attachButton(c, owner, 'Прикрепить файл');
+                    if (answered && !t.comment) {
                         form(c, '', [['c', 'Комментарий', 'textarea', { rows: 2, maxLength: 10000 }]], 'Проверено', function (v) {
                             return rest('tasks?id=eq.' + t.id, 'PATCH', { comment: v.c }).then(render);
                         });
                     }
-                    remove(c, 'tasks', t.id, 'задание');
+                    remove(c, 'tasks', t.id, 'задание', files);
                 }
             });
         });
     };
 
     pages.materials = function (box) {
-        return Promise.all([rest('lessons?select=*&order=id.desc'), teacher() ? students() : []]).then(function (got) {
-            var list = got[1], who = names(list);
-            if (teacher()) give(box, list, 'Новый материал', 'lessons', 'Добавить');
+        return Promise.all([rest('lessons?select=*&order=id.desc'), teacher() ? students() : [], attachments()]).then(function (got) {
+            var list = got[1], who = names(list), all = got[2];
+            if (teacher() && !all) el(box, 'p', NO_FILES, 'warn');
+            if (teacher()) give(box, list, 'Новый материал', 'lessons', 'Добавить', !!all);
             if (!got[0].length) el(box, 'p', 'Материалов пока нет.');
             got[0].forEach(function (l) {
                 var c = el(box, 'div', '', 'card');
+                var files = (all || []).filter(function (f) { return f.lesson_id === l.id; });
                 el(c, 'h3', l.title);
                 if (teacher()) el(c, 'p', 'Ученик: ' + (who[l.student_id] || '—'));
                 rich(c, l.body);
-                if (teacher()) remove(c, 'lessons', l.id, 'материал');
+                showFiles(c, files, teacher);
+                if (teacher()) {
+                    if (all) attachButton(c, { student_id: l.student_id, lesson_id: l.id }, 'Прикрепить файл');
+                    remove(c, 'lessons', l.id, 'материал', files);
+                }
             });
         });
     };

@@ -300,3 +300,8 @@ body.calling #status {
   .student-edit .row button { padding: 8px 11px; font-size: 14px; }
   .student-card-toggle .avatar.big { width: 58px; height: 58px; font-size: 23px; }
 }
+
+/* ---------- файлы в заданиях и материалах ---------- */
+.attach img { max-width: 100%; max-height: 260px; border-radius: 8px; cursor: pointer; }
+.attach audio { max-width: 100%; }
+.attach small { opacity: .7; }
