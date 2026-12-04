@@ -655,8 +655,14 @@
                 var info = el(head, 'div', '', 'title');
                 el(info, 'h3', u.name);
                 presence(info, u.id);
-                el(c, 'p', ROLES[u.role] + (u.active ? '' : ' · доступ отключён'));
-                el(c, 'p', 'Логин: ' + (u.login || 'вход по почте'));
+                var details = el(info, 'div', '', 'student-details');
+                el(details, 'span', ROLES[u.role] + (u.active ? '' : ' · доступ отключён'));
+                el(details, 'span', 'Логин: ' + (u.login || 'вход по почте'));
+                var contact = el(head, 'div', '', 'head-actions');
+                if (u.role === 'student') {
+                    link(contact, '🎥 Позвонить', 'room.html?v=7&start=video&student=' + u.id, 'button go');
+                    button(contact, 'Написать', function () { chatWith = u.id; open('chat'); }, 'go');
+                }
                 var row = el(c, 'p', '', 'row');
                 if (u.role === 'student' && got[1]) {
                     var pass = known[u.id];
@@ -674,10 +680,6 @@
                 }
                 photoButtons(el(c, 'p', '', 'row'), u.id);
                 var actions = el(c, 'p', '', 'row');
-                if (u.role === 'student') {
-                    link(actions, '🎥 Позвонить', 'room.html?v=7&start=video&student=' + u.id, 'button go');
-                    button(actions, 'Написать', function () { chatWith = u.id; open('chat'); }, 'plain');
-                }
                 var update = function (name, active) {
                     rpc('update_user', { p_user: u.id, p_name: name, p_active: active }).then(render).catch(failed);
                 };
