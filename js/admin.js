@@ -1,7 +1,7 @@
 // Редактор отзывов: читает и сохраняет data/reviews.json через GitHub API
 (function () {
     "use strict";
-    var REPO = 'Wladman280/Deutsch2', BRANCH = 'main', FILE = 'data/reviews.json';
+    var REPO = 'Wladman280/Deutsch', BRANCH = 'main', FILE = 'data/reviews.json';
     var token = '', sha = '', items = [], dirty = false;
     var $ = function (id) { return document.getElementById(id); };
 

@@ -7,6 +7,7 @@
     var me = null, incoming = null;
     var pc = null, stream = null, timer = null;
     var attempt = 0; // растёт при каждом новом или завершённом звонке
+    var facing = 'user'; // 'user' передняя камера, 'environment' задняя
     var current = null; // идущий вызов: { callId, student }
     var relayState = ''; // '' ретранслятор отвечает, иначе причина, почему нет
     var watchdog = null;
@@ -18,7 +19,10 @@
     // --- вход ---
     function enter(profile) {
         me = profile;
-        if (!me || !me.active) return status('Доступ ещё не включён. Напишите учителю.');
+        if (!me || !me.active) {
+            $('login').hidden = false;
+            return status('Доступ ещё не включён. Напишите учителю.');
+        }
         $('password').value = '';
         $('login').hidden = true;
         // во время звонка остаёмся «в сети»
@@ -118,7 +122,47 @@
         var audio = navigator.mediaDevices.getUserMedia.bind(navigator.mediaDevices);
         if (!video) return audio({ audio: true });
         // без камеры (или она занята) разговор всё равно состоится голосом
-        return audio({ video: true, audio: true }).catch(function () { return audio({ audio: true }); });
+        return audio({ video: { facingMode: facing }, audio: true }).catch(function () { return audio({ audio: true }); });
+    }
+    // кнопка переворота нужна, только если камер больше одной
+    function offerFlip(mine) {
+        if (!stream.getVideoTracks().length || !navigator.mediaDevices.enumerateDevices) return;
+        navigator.mediaDevices.enumerateDevices().then(function (list) {
+            var cameras = list.filter(function (d) { return d.kind === 'videoinput'; });
+            if (mine === attempt) $('flip').hidden = cameras.length < 2;
+        }).catch(function () {});
+    }
+    // телефон не даёт открыть две камеры сразу: сначала отпускаем старую, потом берём другую
+    function flip() {
+        var mine = attempt, s = stream, conn = pc;
+        var old = s && s.getVideoTracks()[0];
+        if (!old || !conn) return;
+        var enabled = old.enabled, next = facing === 'user' ? 'environment' : 'user';
+        var sender = conn.getSenders().filter(function (x) { return x.track === old; })[0];
+        var open = function (mode) {
+            return navigator.mediaDevices.getUserMedia({ video: { facingMode: mode } })
+                .then(function (got) { return got.getVideoTracks()[0]; });
+        };
+        var use = function (track, mode) {
+            if (mine !== attempt) return track.stop(); // звонок уже завершён
+            track.enabled = enabled;
+            s.removeTrack(old);
+            s.addTrack(track);
+            facing = mode;
+            $('local').classList.toggle('mirror', mode === 'user'); // себя в передней камере видим как в зеркале
+            $('local').srcObject = s;
+            $('local').play().catch(function () {});
+            return sender && sender.replaceTrack(track);
+        };
+        $('flip').disabled = true;
+        old.stop();
+        open({ exact: next }).then(function (track) { return use(track, next); }).catch(function () {
+            return open(facing).then(function (track) {
+                use(track, facing);
+                status('Не удалось переключить камеру.');
+            });
+        }).catch(function () { status('Камера недоступна. Завершите звонок и позвоните снова.'); })
+            .then(function () { $('flip').disabled = false; });
     }
     function connected(conn) { return conn.connectionState === 'connected'; }
     function why() {
@@ -133,6 +177,9 @@
         $('mic').textContent = 'Выключить микрофон';
         $('cam').textContent = 'Выключить камеру';
         $('cam').hidden = !video;
+        $('flip').hidden = true;
+        facing = 'user';
+        $('local').classList.add('mirror');
         $('title').textContent = video ? 'Видеозвонок' : 'Аудиозвонок';
         document.querySelector('.videos').classList.toggle('audio', !video);
         status('Разрешите доступ к ' + (video ? 'камере и микрофону…' : 'микрофону…'));
@@ -146,6 +193,8 @@
             }
             stream = s;
             $('local').srcObject = s;
+            $('local').play().catch(function () {});
+            offerFlip(mine);
             relayState = turn ? '' : 'Сервер-ретранслятор (TURN) не настроен в базе: сообщите администратору.';
             var config = { iceServers: turn ? ICE.concat([turn]) : ICE };
             // room.html?relay=1: проверка, что звонок идёт через TURN
@@ -301,6 +350,9 @@
         if (stream) release(stream);
         pc = stream = current = null;
         $('remote').srcObject = $('local').srcObject = null;
+        $('remote').controls = false;
+        $('flip').hidden = true;
+        document.body.classList.remove('calling');
     }
     // завершить и вернуться к ожиданию, оставив на экране причину
     function finish(text) {
@@ -327,6 +379,7 @@
     }
     $('mic').onclick = function () { toggle(this, 'audio', 'микрофон'); };
     $('cam').onclick = function () { toggle(this, 'video', 'камеру'); };
+    $('flip').onclick = flip;
 
     // защита от случайной вставки секретного ключа
     function secret(key) {
@@ -347,5 +400,11 @@
         $('login').hidden = true;
         status('Этот браузер не поддерживает звонок. Обновите его или используйте Телемост.');
     }
-    else account.restore().then(function (p) { if (p) enter(p); }).catch(function () {});
+    else account.restore().then(function (p) {
+        if (p) enter(p);
+        else $('login').hidden = false;
+    }).catch(function () {
+        $('login').hidden = false;
+        status('Нет связи с базой. Обновите страницу.');
+    });
 })();

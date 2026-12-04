@@ -263,7 +263,7 @@
         el(heading, 'strong', title);
         presence(heading, teacher() ? room : 'teacher');
         var call = function (type) {
-            location.href = 'room.html?v=7&start=' + type + (teacher() ? '&student=' + room : '');
+            location.href = 'room.html?v=8&start=' + type + (teacher() ? '&student=' + room : '');
         };
         icon(bar, '', 'Аудиозвонок', function () { call('audio'); }, 'go phone');
         icon(bar, '', 'Видеозвонок', function () { call('video'); }, 'go camera');
@@ -1009,7 +1009,7 @@
             call = rows.filter(function (c) { return teacher() || !c.from_student; })[0] || null;
             $('ring').hidden = !call;
             if (!call) { rung = ''; return; }
-            $('answer').href = 'room.html?v=7&answer=' + call.call_id;
+            $('answer').href = 'room.html?v=8&answer=' + call.call_id;
             var found = call;
             var name = !teacher() ? Promise.resolve(null) : rest('profiles?select=name&id=eq.' + found.student_id);
             return name.then(function (p) {
@@ -1110,6 +1110,7 @@
         me = profile;
         if (!me || !me.active) {
             account.forget();
+            $('login').hidden = false;
             return status('Доступ не включён. Напишите учителю.');
         }
         $('password').value = '';
@@ -1156,5 +1157,12 @@
         e.preventDefault();
         open('home');
     };
-    account.restore().then(function (p) { if (p) enter(p); }).catch(function () {});
+    // форму входа показываем, только когда ясно, что сохранённого входа нет
+    account.restore().then(function (p) {
+        if (p) enter(p);
+        else $('login').hidden = false;
+    }).catch(function () {
+        $('login').hidden = false;
+        status('Нет связи с базой. Обновите страницу.');
+    });
 })();
