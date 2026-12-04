@@ -599,13 +599,13 @@
             if (!got[0].length) el(box, 'p', 'Заданий пока нет.');
             got[0].forEach(function (t) {
                 var c = el(box, 'div', '', 'card');
-                el(c, 'h3', t.title + ' · ' + (t.comment ? 'Проверено' : t.answer ? 'На проверке' : 'Не сдано'));
+                el(c, 'h3', t.title + ' · ' + (t.comment ? 'Проверено преподавателем' : t.answer ? 'Ожидает проверки' : 'Не отправлено'));
                 if (teacher()) el(c, 'p', 'Кому: ' + (who[t.student_id] || '—'));
                 rich(c, t.body);
                 if (t.answer) rich(c, 'Ответ: ' + t.answer);
                 if (t.comment) rich(c, 'Комментарий: ' + t.comment);
                 if (!teacher() && !t.comment) {
-                    var i = form(c, '', [['a', t.answer ? 'Исправить ответ' : 'Ваш ответ', 'textarea', { rows: 3, maxLength: 10000 }]], 'Сдать', function (v) {
+                    var i = form(c, '', [['a', t.answer ? 'Исправить ответ' : 'Ваш ответ', 'textarea', { rows: 3, maxLength: 10000 } ]], 'Отправить ответ', function (v) {
                         return rpc('submit_answer', { task_id: t.id, answer_text: v.a }).then(render);
                     });
                     i.a.value = t.answer;
@@ -669,7 +669,7 @@
                         }, 'plain');
                         if (u.login) button(row, 'Скопировать вход', function () { copy(invite(u.login, pass)); }, 'plain');
                     } else {
-                        el(row, 'span', 'Пароль неизвестен: ученик сменил его сам или он задан раньше. Задайте новый.');
+                        el(row, 'span', 'Пароль недоступен: ученик сменил его или он был задан ранее. Чтобы выдать новый, нажмите «Новый пароль».');
                     }
                 }
                 photoButtons(el(c, 'p', '', 'row'), u.id);
@@ -708,7 +708,7 @@
         done.hidden = true;
         var fields = [
             ['name', 'Имя', 'input', { maxLength: 100 }],
-            ['login', 'Ник (латиницей)', 'input', { minLength: 3, maxLength: 30, autocapitalize: 'none', autocomplete: 'off' }],
+            ['login', 'Логин (латиницей)', 'input', { minLength: 3, maxLength: 30, autocapitalize: 'none', autocomplete: 'off' }],
             ['pass', 'Пароль (не короче 8 знаков)', 'input', { minLength: 8, maxLength: 72, autocapitalize: 'none', autocomplete: 'off' }]
         ];
         if (me.role === 'admin') fields.push(['role', 'Роль', 'select']);
