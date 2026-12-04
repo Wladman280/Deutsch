@@ -81,3 +81,16 @@ button.more { padding: 0 8px; background: none; line-height: 1.2; }
 .editing { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 6px 12px; background: rgba(247,133,54,.25); }
 .editing button { padding: 6px 12px; }
 .msg.tappable { cursor: pointer; }
+
+/* ---------- кружочки с фото ---------- */
+.avatar { flex: none; display: inline-flex; align-items: center; justify-content: center; width: 38px; height: 38px; border-radius: 50%; background-size: cover; background-position: center; font-weight: 700; line-height: 1; color: #fff; }
+.avatar.big { width: 72px; height: 72px; font-size: 28px; }
+.head { display: flex; align-items: center; gap: 12px; }
+.contacts button { display: flex; align-items: center; gap: 10px; padding-top: 10px; padding-bottom: 10px; }
+.contacts, .chat.opened .contacts { overflow-x: hidden; }
+.chat.opened .contacts { display: none; }
+.msg { position: relative; margin-left: 36px; max-width: min(80%, 560px); }
+.msg.mine { margin-left: 0; margin-right: 36px; }
+.avatar.side { position: absolute; left: -36px; bottom: 0; width: 30px; height: 30px; font-size: 13px; }
+.msg.mine .avatar.side { left: auto; right: -36px; }
+@media (min-width: 720px) { .chat.opened .contacts { display: block; } }

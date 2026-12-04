@@ -85,6 +85,75 @@
         return s;
     }
 
+    // ---------- фото участников ----------
+    var photos = null; // id пользователя → картинка; загружается один раз
+    function loadPhotos() {
+        if (photos) return Promise.resolve();
+        return rest('avatars?select=*').then(function (rows) {
+            photos = {};
+            rows.forEach(function (r) { photos[r.user_id] = r.image; });
+        }).catch(function () {}); // пока не выполнен db/avatars.sql, показываем буквы
+    }
+    // кружок с фото, а без фото с первой буквой имени
+    function avatar(parent, id, name, cls) {
+        var a = el(parent, 'span', '', 'avatar' + (cls ? ' ' + cls : ''));
+        a.setAttribute('aria-hidden', 'true');
+        if (photos && photos[id]) {
+            a.style.backgroundImage = 'url("' + photos[id] + '")';
+        } else {
+            a.textContent = (name || '?').trim().charAt(0).toUpperCase();
+            var sum = String(id).split('').reduce(function (n, c) { return n + c.charCodeAt(0); }, 0);
+            a.style.backgroundColor = 'hsl(' + (sum * 47 % 360) + ', 45%, 42%)';
+        }
+        return a;
+    }
+    // обрезаем по центру и уменьшаем: в базе лежит маленькая картинка
+    function shrink(file) {
+        return new Promise(function (done, fail) {
+            var img = new Image(), url = URL.createObjectURL(file);
+            img.onload = function () {
+                var side = Math.min(img.naturalWidth, img.naturalHeight);
+                var canvas = document.createElement('canvas');
+                canvas.width = canvas.height = 192;
+                var g = canvas.getContext('2d');
+                g.fillStyle = '#fff';
+                g.fillRect(0, 0, 192, 192);
+                g.drawImage(img, (img.naturalWidth - side) / 2, (img.naturalHeight - side) / 2, side, side, 0, 0, 192, 192);
+                URL.revokeObjectURL(url);
+                done(canvas.toDataURL('image/jpeg', 0.8));
+            };
+            img.onerror = function () {
+                URL.revokeObjectURL(url);
+                fail(new Error('это не похоже на фото, выберите JPG или PNG'));
+            };
+            img.src = url;
+        });
+    }
+    function photoButtons(parent, id) {
+        var failedPhoto = function (e) {
+            failed(/avatars|schema cache/i.test(e.message) ? new Error('выполните в базе db/avatars.sql') : e);
+        };
+        var done = function () { photos = null; render(); };
+        var input = el(parent, 'input');
+        input.type = 'file';
+        input.accept = 'image/*';
+        input.hidden = true;
+        input.onchange = function () {
+            if (!input.files[0]) return;
+            status('Загружаю фото…');
+            shrink(input.files[0]).then(function (image) {
+                return rest('avatars', 'POST', { user_id: id, image: image }, { Prefer: 'resolution=merge-duplicates' });
+            }).then(done).catch(failedPhoto);
+            input.value = '';
+        };
+        button(parent, photos && photos[id] ? 'Сменить фото' : 'Загрузить фото', function () { input.click(); }, 'plain');
+        if (photos && photos[id]) {
+            button(parent, 'Убрать фото', function () {
+                rest('avatars?user_id=eq.' + id, 'DELETE').then(done).catch(failedPhoto);
+            }, 'plain');
+        }
+    }
+
     // ---------- разделы ----------
     var pages = {};
 
@@ -187,6 +256,8 @@
     function dialog(parent, room, title) {
         var bar = el(parent, 'div', '', 'bar');
         if (teacher()) icon(bar, '‹', 'К списку учеников', function () { chatWith = ''; render(); }, 'back');
+        var other = teacher() ? room : Object.keys(photos || {}).filter(function (id) { return id !== me.id; })[0];
+        avatar(bar, other || 'teacher', title);
         el(bar, 'strong', title);
         var call = function (type) {
             location.href = 'room.html?v=6&start=' + type + (teacher() ? '&student=' + room : '');
@@ -237,6 +308,7 @@
             if (date !== day) el(log, 'div', day = date, 'day');
             var b = el(log, 'div', '', 'msg' + (own ? ' mine' : ''));
             if (!own && teacher() && m.sender_id !== room) el(b, 'small', 'Другой учитель');
+            avatar(b, m.sender_id, own ? me.name : m.sender_id === room ? title : 'Учитель', 'side');
             var item = shownMessages[m.id] = { node: b, message: m, body: el(b, 'div') };
             if (m.file_path) attachment(item.body, m, bottom);
             var foot = el(b, 'div', '', 'foot');
@@ -465,7 +537,9 @@
             box.classList.toggle('opened', !!chatWith);
             var side = el(box, 'aside', '', 'contacts');
             list.forEach(function (u) {
-                var b = button(side, u.name, function () { chatWith = u.id; render(); });
+                var b = button(side, '', function () { chatWith = u.id; render(); });
+                avatar(b, u.id, u.name);
+                el(b, 'span', u.name);
                 if (u.id === chatWith) b.setAttribute('aria-current', 'true');
             });
             var user = list.filter(function (u) { return u.id === chatWith; })[0];
@@ -561,7 +635,9 @@
             if (!list.length) el(box, 'p', 'Пока никого нет.');
             var cards = list.map(function (u) {
                 var c = el(box, 'div', '', 'card' + (u.active ? '' : ' off'));
-                el(c, 'h3', u.name);
+                var head = el(c, 'div', '', 'head');
+                avatar(head, u.id, u.name, 'big');
+                el(head, 'h3', u.name);
                 el(c, 'p', ROLES[u.role] + (u.active ? '' : ' · доступ отключён'));
                 el(c, 'p', 'Ник: ' + (u.login || 'вход по почте'));
                 var row = el(c, 'p', '', 'row');
@@ -579,6 +655,7 @@
                         el(row, 'span', 'Пароль неизвестен: ученик сменил его сам или он задан раньше. Задайте новый.');
                     }
                 }
+                photoButtons(el(c, 'p', '', 'row'), u.id);
                 var actions = el(c, 'p', '', 'row');
                 if (u.role === 'student') {
                     link(actions, 'Позвонить', 'room.html?v=6&start=video&student=' + u.id, 'button');
@@ -641,7 +718,10 @@
 
     pages.profile = function (box) {
         var c = el(box, 'div', '', 'card');
-        el(c, 'h3', me.name);
+        var head = el(c, 'div', '', 'head');
+        avatar(head, me.id, me.name, 'big');
+        el(head, 'h3', me.name);
+        photoButtons(el(c, 'p', '', 'row'), me.id);
         el(c, 'p', ROLES[me.role] + (me.login ? ' · ник: ' + me.login : ''));
         form(box, 'Смена пароля', [
             ['a', 'Новый пароль (не короче 8 знаков)', 'input', { type: 'password', minLength: 8, maxLength: 72, autocomplete: 'new-password' }],
@@ -684,7 +764,8 @@
         });
         // новый контейнер: поздний ответ старого раздела не попадёт в новый
         $('view').textContent = '';
-        pages[tab](el($('view'), 'div')).catch(failed);
+        var box = el($('view'), 'div'), page = tab, mine = shown;
+        loadPhotos().then(function () { if (mine === shown) return pages[page](box); }).catch(failed);
     }
     // входящий вызов: ученику от учителя, учителю от ученика
     function ring() {
