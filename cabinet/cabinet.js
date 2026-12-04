@@ -637,6 +637,7 @@
         });
     };
 
+    var openCards = {}; // раскрытые карточки остаются раскрытыми после перерисовки списка
     pages.people = function (box) {
         return Promise.all([people(), rpc('student_passwords').catch(function () { return null; })]).then(function (got) {
             var known = {};
@@ -655,19 +656,21 @@
                     detailsPanel.hidden = expanded;
                     toggle.setAttribute('aria-expanded', String(!expanded));
                     toggle.classList.toggle('expanded', !expanded);
+                    openCards[u.id] = !expanded;
                 }, 'student-card-toggle');
-                toggle.setAttribute('aria-expanded', 'false');
                 var head = el(toggle, 'div', '', 'head');
                 avatar(head, u.id, u.name, 'big');
                 var info = el(head, 'div', '', 'title');
                 el(info, 'h3', u.name);
-                var meta = el(info, 'div', '', 'student-details');
-                el(meta, 'span', ROLES[u.role] + (u.active ? '' : ' · доступ отключён'));
+                if (u.role !== 'student') el(el(info, 'div', '', 'student-details'), 'span', ROLES[u.role]);
                 var chevron = el(head, 'span', '⌄', 'student-chevron');
                 chevron.setAttribute('aria-hidden', 'true');
 
                 var detailsPanel = el(c, 'div', '', 'student-edit');
-                detailsPanel.hidden = true;
+                detailsPanel.hidden = !openCards[u.id];
+                toggle.setAttribute('aria-expanded', String(!!openCards[u.id]));
+                toggle.classList.toggle('expanded', !!openCards[u.id]);
+                if (!u.active) el(detailsPanel, 'p', 'Доступ отключён');
                 var login = el(detailsPanel, 'p', '', 'row student-login');
                 el(login, 'span', 'Логин: ' + (u.login || 'вход по почте'));
                 if (u.role === 'student' && got[1]) {
