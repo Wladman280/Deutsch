@@ -966,7 +966,12 @@
         if (checking) return;
         checking = true;
         var n = ticks++;
-        if (n % 10 === 0) rpc('ping').catch(function () {});
+        if (n % 10 === 0) {
+            rpc('ping').catch(function () {});
+            account.restore().then(function (profile) {
+                if (!profile && me) { account.forget(); location.reload(); }
+            }).catch(function () {});
+        }
         var work = [ring(), inbox()];
         if (n % 5 === 0) work.push(lookAround(), forgetDeleted());
         if (!teacher() && n % 5 === 0) work.push(homework());
