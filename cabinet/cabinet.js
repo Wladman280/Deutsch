@@ -687,9 +687,16 @@
                 }, 'plain');
                 button(actions, 'Новый пароль', function () {
                     if (!window.confirm('Задать новый пароль для «' + u.name + '»? Старый перестанет работать.')) return;
-                    var next = password();
+                    var suggested = password();
+                    var next = window.prompt('Введите свой пароль или отредактируйте предложенный (не короче 8 знаков):', suggested);
+                    if (next === null) return;
+                    next = next.trim();
+                    if (next.length < 8 || next.length > 72) {
+                        status('Пароль должен содержать от 8 до 72 знаков.');
+                        return;
+                    }
                     rpc('set_password', { p_user: u.id, p_password: next }).then(function () {
-                        window.prompt('Новый пароль для «' + u.name + '»', next);
+                        window.alert('Новый пароль для «' + u.name + '»: ' + next);
                         render();
                     }).catch(failed);
                 }, 'plain');
