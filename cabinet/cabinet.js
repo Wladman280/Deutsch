@@ -649,23 +649,30 @@
             search.type = 'search';
             if (!list.length) el(box, 'p', 'Пока никого нет.');
             var cards = list.map(function (u) {
-                var c = el(box, 'div', '', 'card' + (u.active ? '' : ' off'));
-                var head = el(c, 'div', '', 'head');
+                var c = el(box, 'div', '', 'card student-card' + (u.active ? '' : ' off'));
+                var toggle = button(c, '', function () {
+                    var expanded = !detailsPanel.hidden;
+                    detailsPanel.hidden = expanded;
+                    toggle.setAttribute('aria-expanded', String(!expanded));
+                    toggle.classList.toggle('expanded', !expanded);
+                }, 'student-card-toggle');
+                toggle.setAttribute('aria-expanded', 'false');
+                var head = el(toggle, 'div', '', 'head');
                 avatar(head, u.id, u.name, 'big');
                 var info = el(head, 'div', '', 'title');
                 el(info, 'h3', u.name);
-                presence(info, u.id);
-                var details = el(info, 'div', '', 'student-details');
-                el(details, 'span', ROLES[u.role] + (u.active ? '' : ' · доступ отключён'));
-                el(details, 'span', 'Логин: ' + (u.login || 'вход по почте'));
-                var contact = el(head, 'div', '', 'head-actions');
-                if (u.role === 'student') {
-                    link(contact, '🎥 Позвонить', 'room.html?v=7&start=video&student=' + u.id, 'button go');
-                    button(contact, 'Написать', function () { chatWith = u.id; open('chat'); }, 'go');
-                }
-                var row = el(c, 'p', '', 'row');
+                var meta = el(info, 'div', '', 'student-details');
+                el(meta, 'span', ROLES[u.role] + (u.active ? '' : ' · доступ отключён'));
+                var chevron = el(head, 'span', '⌄', 'student-chevron');
+                chevron.setAttribute('aria-hidden', 'true');
+
+                var detailsPanel = el(c, 'div', '', 'student-edit');
+                detailsPanel.hidden = true;
+                var login = el(detailsPanel, 'p', '', 'row student-login');
+                el(login, 'span', 'Логин: ' + (u.login || 'вход по почте'));
                 if (u.role === 'student' && got[1]) {
                     var pass = known[u.id];
+                    var row = el(detailsPanel, 'p', '', 'row');
                     if (pass) {
                         var value = el(row, 'span', 'Пароль: ••••••••');
                         button(row, 'Показать', function () {
@@ -673,13 +680,15 @@
                             value.textContent = 'Пароль: ' + (hide ? '••••••••' : pass);
                             this.textContent = hide ? 'Показать' : 'Скрыть';
                         }, 'plain');
-                        if (u.login) button(row, 'Скопировать данные для входа', function () { copy(invite(u.login, pass)); }, 'plain');
+                        if (u.login) button(row, 'Скопировать данные для входа', function () {
+                            copy(invite(u.login, pass));
+                        }, 'plain');
                     } else {
                         el(row, 'span', 'Пароль недоступен: ученик сменил его или он был задан ранее. Чтобы выдать новый, нажмите «Новый пароль».');
                     }
                 }
-                photoButtons(el(c, 'p', '', 'row'), u.id);
-                var actions = el(c, 'p', '', 'row');
+                photoButtons(el(detailsPanel, 'p', '', 'row'), u.id);
+                var actions = el(detailsPanel, 'div', '', 'row student-actions');
                 var update = function (name, active) {
                     rpc('update_user', { p_user: u.id, p_name: name, p_active: active }).then(render).catch(failed);
                 };
@@ -702,7 +711,9 @@
                         render();
                     }).catch(failed);
                 }, 'plain');
-                button(actions, u.active ? 'Отключить доступ' : 'Включить доступ', function () { update(u.name, !u.active); }, 'plain');
+                button(actions, u.active ? 'Отключить доступ' : 'Включить доступ', function () {
+                    update(u.name, !u.active);
+                }, 'plain');
                 return { node: c, text: (u.name + ' ' + (u.login || '')).toLowerCase() };
             });
             search.oninput = function () {
