@@ -60,7 +60,7 @@
                     status('Этот вызов уже завершён.');
                     return false;
                 }
-                status(incoming ? (teacher() ? 'Вам звонит ученик.' : 'Учитель звонит.') : idle);
+                status(incoming ? (teacher() ? 'Вам звонит ученик.' : 'Вам звонит преподаватель.') : idle);
                 if (incoming) {
                     notify.sound('call');
                     notify.show('Входящий звонок', $('status').textContent, 'call');
@@ -206,9 +206,9 @@
     function fail(e) {
         if (e.message === 'cancelled') return;
         var device = e.name === 'NotAllowedError' || e.name === 'NotFoundError' || e.name === 'NotReadableError';
-        finish(device ? 'Не получилось включить камеру или микрофон. Проверьте разрешения.'
+        finish(device ? 'Не удалось получить доступ к камере или микрофону. Проверьте разрешения браузера и подключение устройств.'
             : /student_call|schema cache/.test(e.message) ? 'Звонок учителю ещё не настроен: нужно выполнить в базе db/chat.sql.'
-            : /Учитель уже звонит/.test(e.message) ? 'Учитель уже звонит вам: нажмите «Ответить на вызов».'
+            : /Учитель уже звонит/.test(e.message) ? 'Вам уже звонит преподаватель: нажмите «Ответить на вызов».'
             : 'Звонок не удался. Попробуйте ещё раз.');
     }
 
