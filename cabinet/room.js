@@ -75,6 +75,7 @@
     }
     function lobby() {
         $('stage').hidden = true;
+        document.body.classList.remove('calling');
         $('lobby').hidden = false;
         $('join').hidden = true;
         $('title').textContent = 'Звонок';
@@ -128,6 +129,7 @@
         clearTimeout(timer);
         $('lobby').hidden = true;
         $('stage').hidden = false;
+        document.body.classList.add('calling');
         $('mic').textContent = 'Выключить микрофон';
         $('cam').textContent = 'Выключить камеру';
         $('cam').hidden = !video;
