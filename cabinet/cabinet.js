@@ -730,6 +730,14 @@
         el(head, 'h3', me.name);
         photoButtons(el(c, 'p', '', 'row'), me.id);
         el(c, 'p', ROLES[me.role] + (me.login ? ' · ник: ' + me.login : ''));
+        var check = el(box, 'div', '', 'card');
+        el(check, 'h3', 'Звук и уведомления');
+        var result;
+        button(check, 'Проверить', function () {
+            result.textContent = 'Проверяю…';
+            notify.test().then(function (text) { result.textContent = text; });
+        });
+        result = el(check, 'p');
         form(box, 'Смена пароля', [
             ['a', 'Новый пароль (не короче 8 знаков)', 'input', { type: 'password', minLength: 8, maxLength: 72, autocomplete: 'new-password' }],
             ['b', 'Повторите пароль', 'input', { type: 'password', autocomplete: 'new-password' }]
@@ -834,6 +842,8 @@
             n.hidden = !count;
         });
         document.title = (total ? '(' + total + ') ' : '') + TITLE;
+        // число на значке установленного приложения (где это поддерживается)
+        if (navigator.setAppBadge) (total ? navigator.setAppBadge(total) : navigator.clearAppBadge()).catch(function () {});
     }
     function badge(parent, id) {
         var n = el(parent, 'span', '', 'badge');

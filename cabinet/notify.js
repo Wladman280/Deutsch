@@ -12,7 +12,7 @@
         if (!audio) audio = new Context();
         if (audio.state !== 'running') audio.resume().catch(function () {});
     }
-    ['pointerdown', 'keydown'].forEach(function (type) { document.addEventListener(type, unlock, true); });
+    ['pointerdown', 'pointerup', 'touchend', 'click', 'keydown'].forEach(function (type) { document.addEventListener(type, unlock, true); });
 
     function beep(from, length, pitch) {
         var tone = audio.createOscillator(), volume = audio.createGain(), at = audio.currentTime + from;
@@ -53,6 +53,31 @@
                 var n = new Notification(title, options);
                 n.onclick = function () { window.focus(); n.close(); };
             } catch (e) { /* на этом устройстве только через service worker */ }
+        },
+        // для кнопки «Проверить»: подаёт сигнал и сообщает, что разрешено на этом устройстве
+        test: function () {
+            unlock();
+            var wait = audio ? audio.resume().catch(function () {}) : Promise.resolve();
+            var ask = window.Notification && Notification.permission === 'default'
+                ? Promise.resolve(Notification.requestPermission()) : Promise.resolve();
+            return Promise.all([wait, ask]).then(function () {
+                var lines = [window.notify.sound('call') ? 'Звук: сигнал подан. Не слышно — проверьте громкость и беззвучный режим.'
+                    : 'Звук: браузер не разрешил.'];
+                if (!window.Notification) {
+                    lines.push('Уведомления: этот браузер их не поддерживает. На iPhone добавьте кабинет на экран «Домой» и откройте с него.');
+                    return lines.join('\n');
+                }
+                if (Notification.permission !== 'granted') {
+                    lines.push('Уведомления: запрещены. Разрешите их в настройках браузера или телефона для этого сайта.');
+                    return lines.join('\n');
+                }
+                var options = { body: 'Так будет выглядеть уведомление', tag: 'test' };
+                var shown = navigator.serviceWorker
+                    ? navigator.serviceWorker.ready.then(function (r) { return r.showNotification('Проверка', options); })
+                    : Promise.resolve().then(function () { new Notification('Проверка', options); });
+                return shown.then(function () { return 'Уведомление: отправлено.'; }, function (e) { return 'Уведомление не показано: ' + e.message; })
+                    .then(function (line) { return lines.concat(line).join('\n'); });
+            });
         },
         every: function (ms, step) {
             try {
