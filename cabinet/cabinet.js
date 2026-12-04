@@ -60,7 +60,7 @@
         if (!navigator.clipboard) return manual();
         navigator.clipboard.writeText(text).then(function () { status('Скопировано.'); }, manual);
     }
-    function invite(login, pass) { return 'Кабинет: ' + address() + '\nНик: ' + login + '\nПароль: ' + pass; }
+    function invite(login, pass) { return 'Кабинет: ' + address() + '\nЛогин: ' + login + '\nПароль: ' + pass; }
 
     function people() {
         return rest('profiles?select=id,name,login,role,active&order=name').then(function (rows) {
@@ -656,7 +656,7 @@
                 el(info, 'h3', u.name);
                 presence(info, u.id);
                 el(c, 'p', ROLES[u.role] + (u.active ? '' : ' · доступ отключён'));
-                el(c, 'p', 'Ник: ' + (u.login || 'вход по почте'));
+                el(c, 'p', 'Логин: ' + (u.login || 'вход по почте'));
                 var row = el(c, 'p', '', 'row');
                 if (u.role === 'student' && got[1]) {
                     var pass = known[u.id];
@@ -667,7 +667,7 @@
                             value.textContent = 'Пароль: ' + (hide ? '••••••••' : pass);
                             this.textContent = hide ? 'Показать' : 'Скрыть';
                         }, 'plain');
-                        if (u.login) button(row, 'Скопировать вход', function () { copy(invite(u.login, pass)); }, 'plain');
+                        if (u.login) button(row, 'Скопировать данные для входа', function () { copy(invite(u.login, pass)); }, 'plain');
                     } else {
                         el(row, 'span', 'Пароль недоступен: ученик сменил его или он был задан ранее. Чтобы выдать новый, нажмите «Новый пароль».');
                     }
