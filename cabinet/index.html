@@ -4,9 +4,9 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <meta name="robots" content="noindex,nofollow">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self'; connect-src https://b9a2523710f7c1f5caa443037e56b143.supa.tatcloud.ru">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self'; img-src 'self' blob:; media-src blob:; connect-src https://b9a2523710f7c1f5caa443037e56b143.supa.tatcloud.ru">
   <title>Личный кабинет</title>
-  <link rel="stylesheet" href="cabinet.css?v=2">
+  <link rel="stylesheet" href="cabinet.css?v=3">
 </head>
 <body>
   <header>
@@ -24,8 +24,8 @@
     <div id="app" hidden>
       <h2 id="who"></h2>
       <div id="ring" class="card ring" hidden>
-        <p>Учитель звонит</p>
-        <a class="button" href="room.html?v=5">Ответить</a>
+        <p id="caller">Входящий звонок</p>
+        <a class="button" id="answer" href="room.html?v=6">Ответить</a>
       </div>
       <nav id="tabs" aria-label="Разделы кабинета"></nav>
       <div id="view"></div>
@@ -33,7 +33,7 @@
     <p id="status" role="status"></p>
   </main>
   <script src="config.js?v=2"></script>
-  <script src="api.js?v=2"></script>
-  <script src="cabinet.js?v=8"></script>
+  <script src="api.js?v=3"></script>
+  <script src="cabinet.js?v=9"></script>
 </body>
 </html>

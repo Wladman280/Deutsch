@@ -88,41 +88,242 @@
     // ---------- разделы ----------
     var pages = {};
 
-    pages.chat = function (box) {
-        var start = function (list) {
-            if (teacher()) {
-                if (!list.length) return el(box, 'p', 'Пока нет учеников. Добавьте их в разделе «Регистрация».');
-                if (!list.some(function (u) { return u.id === chatWith; })) chatWith = list[0].id;
-                picker(box, list, chatWith, function (id) { chatWith = id; render(); });
-            } else {
-                chatWith = me.id;
-            }
-            var room = chatWith, log = el(box, 'div', '', 'log'), last = 0, busy = false;
-            var mine = shown;
-            var load = function () {
-                if (busy || mine !== shown) return Promise.resolve();
-                busy = true;
-                return rest('messages?select=*&student_id=eq.' + room + '&id=gt.' + last +
-                    '&order=id.' + (last ? 'asc&limit=100' : 'desc&limit=100')).then(function (rows) {
-                    if (!last) rows.reverse();
-                    rows.forEach(function (m) {
-                        var own = m.sender_id === me.id;
-                        var b = el(log, 'div', '', 'msg' + (own ? ' mine' : ''));
-                        el(b, 'small', (own ? 'Я' : teacher() ? (m.sender_id === room ? 'Ученик' : 'Учитель') : 'Учитель') +
-                            ' · ' + new Date(m.created_at).toLocaleString('ru-RU', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }));
-                        el(b, 'span', m.body);
-                        last = m.id;
-                    });
-                    if (rows.length) log.scrollTop = log.scrollHeight;
-                }).catch(failed).then(function () { busy = false; });
-            };
-            form(box, '', [['body', 'Сообщение', 'textarea', { rows: 2, maxLength: 4000 }]], 'Отправить', function (v) {
-                return rest('messages', 'POST', { student_id: room, body: v.body }).then(load);
+    // ---------- чат ----------
+    var urls = [];          // адреса скачанных файлов, освобождаются при смене раздела
+    var recorder = null;    // идущая запись голосового сообщения
+    var MAX_FILE = 20 * 1024 * 1024;
+    var SETUP = 'Файлы пока не настроены: выполните в базе db/chat.sql.';
+
+    function wide() { return window.matchMedia('(min-width: 720px)').matches; }
+    function icon(parent, symbol, label, action, cls) {
+        var b = button(parent, symbol, action, 'icon' + (cls ? ' ' + cls : ''));
+        b.title = label;
+        b.setAttribute('aria-label', label);
+        return b;
+    }
+    function size(n) {
+        return n < 1024 * 1024 ? Math.max(1, Math.round(n / 1024)) + ' КБ' : (n / 1024 / 1024).toFixed(1) + ' МБ';
+    }
+    // показываем в чате только безопасные виды; всё остальное только скачивается
+    function kind(type) {
+        if (/^image\/(jpeg|png|gif|webp)$/.test(type)) return 'img';
+        if (/^audio\//.test(type)) return 'audio';
+        if (/^video\//.test(type)) return 'video';
+        return '';
+    }
+    function fetched(m, show) {
+        return storage('authenticated/chat/' + m.file_path).then(function (blob) {
+            var type = kind(m.file_type) ? m.file_type : 'application/octet-stream';
+            var url = URL.createObjectURL(new Blob([blob], { type: type }));
+            urls.push(url);
+            show(url);
+        });
+    }
+    function attachment(bubble, m, bottom) {
+        var type = kind(m.file_type || '');
+        if (type === 'img' || type === 'audio') {
+            var media = el(bubble, type);
+            if (type === 'audio') media.controls = true;
+            else media.alt = m.file_name;
+            media.onload = media.onloadedmetadata = bottom;
+            fetched(m, function (url) {
+                media.src = url;
+                if (type === 'img') media.onclick = function () { save(url, m.file_name); };
+            }).catch(function () { el(bubble, 'span', 'Файл не загрузился: ' + m.file_name); });
+        } else {
+            var b = button(bubble, '📄 ' + m.file_name + (m.file_size ? ' · ' + size(m.file_size) : ''), function () {
+                b.disabled = true;
+                fetched(m, function (url) { save(url, m.file_name); }).catch(failed).then(function () { b.disabled = false; });
+            }, 'file');
+        }
+    }
+    function save(url, name) {
+        var a = link(document.body, '', url);
+        a.download = name;
+        a.click();
+        a.remove();
+    }
+    function upload(room, file, name) {
+        if (file.size > MAX_FILE) return Promise.reject(new Error('файл «' + name + '» больше 20 МБ'));
+        var ext = (/\.[a-z0-9]{1,8}$/i.exec(name) || [''])[0].toLowerCase();
+        var path = room + '/' + crypto.randomUUID() + ext;
+        return storage('chat/' + path, file).then(function () {
+            return rest('messages', 'POST', {
+                student_id: room, body: name.slice(0, 255), file_path: path,
+                file_name: name.slice(-255), file_type: (file.type || '').split(';')[0].slice(0, 150), file_size: file.size
             });
-            load();
-            chatTimer = setInterval(function () { if (!document.hidden) load(); }, 4000);
+        }).catch(function (e) {
+            throw /bucket|file_|schema cache/i.test(e.message) ? new Error(SETUP) : e;
+        });
+    }
+    function dropRecording() {
+        if (recorder) recorder.cancel();
+    }
+
+    function dialog(parent, room, title) {
+        var bar = el(parent, 'div', '', 'bar');
+        if (teacher()) icon(bar, '‹', 'К списку учеников', function () { chatWith = ''; render(); }, 'back');
+        el(bar, 'strong', title);
+        var call = function (type) {
+            location.href = 'room.html?v=6&start=' + type + (teacher() ? '&student=' + room : '');
         };
-        return teacher() ? students().then(start) : Promise.resolve(start());
+        icon(bar, '📞', 'Аудиозвонок', function () { call('audio'); });
+        icon(bar, '🎥', 'Видеозвонок', function () { call('video'); });
+
+        var log = el(parent, 'div', '', 'log'), last = 0, busy = false, day = '';
+        var mine = shown;
+        var bottom = function () { log.scrollTop = log.scrollHeight; };
+        var load = function () {
+            if (busy || mine !== shown) return Promise.resolve();
+            busy = true;
+            return rest('messages?select=*&student_id=eq.' + room + '&id=gt.' + last +
+                '&order=id.' + (last ? 'asc&limit=100' : 'desc&limit=100')).then(function (rows) {
+                if (mine !== shown) return;
+                if (!last) rows.reverse();
+                var stick = !last || log.scrollHeight - log.scrollTop - log.clientHeight < 80;
+                rows.forEach(function (m) {
+                    var own = m.sender_id === me.id, when = new Date(m.created_at);
+                    var date = when.toLocaleDateString('ru-RU', { day: 'numeric', month: 'long' });
+                    if (date !== day) el(log, 'div', day = date, 'day');
+                    var b = el(log, 'div', '', 'msg' + (own ? ' mine' : ''));
+                    if (!own && teacher() && m.sender_id !== room) el(b, 'small', 'Другой учитель');
+                    if (m.file_path) attachment(b, m, bottom);
+                    else rich(b, m.body);
+                    el(b, 'time', when.toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' }));
+                    last = m.id;
+                });
+                if (rows.length && stick) bottom();
+            }).catch(failed).then(function () { busy = false; });
+        };
+        var sent = function () { return load().then(bottom); };
+
+        var composer = el(parent, 'form', '', 'composer');
+        var picked = el(composer, 'input');
+        picked.type = 'file';
+        picked.multiple = true;
+        picked.hidden = true;
+        var clip = icon(composer, '📎', 'Отправить файл', function () { picked.click(); });
+        var text = el(composer, 'textarea');
+        text.rows = 1;
+        text.maxLength = 4000;
+        text.placeholder = 'Сообщение';
+        text.setAttribute('aria-label', 'Сообщение');
+        var mic = icon(composer, '🎤', 'Записать голосовое', record);
+        var cancel = icon(composer, '✕', 'Отменить запись', dropRecording);
+        cancel.hidden = true;
+        var send = icon(composer, '➤', 'Отправить', null, 'send');
+        send.type = 'submit';
+
+        function sendFiles(files) {
+            if (!files.length) return;
+            clip.disabled = true;
+            status('Отправляю файл…');
+            files.reduce(function (queue, f) {
+                return queue.then(function () { return upload(room, f, f.name || 'файл'); });
+            }, Promise.resolve()).then(function () { status(''); }, failed).then(function () {
+                clip.disabled = false;
+                return sent();
+            });
+        }
+        picked.onchange = function () {
+            sendFiles(Array.from(picked.files));
+            picked.value = '';
+        };
+        // картинку из буфера обмена можно просто вставить
+        text.onpaste = function (e) {
+            var files = Array.from((e.clipboardData && e.clipboardData.files) || []);
+            if (files.length) { e.preventDefault(); sendFiles(files); }
+        };
+
+        function record() {
+            if (recorder) return recorder.send();
+            if (!window.MediaRecorder || !navigator.mediaDevices) return status('Этот браузер не умеет записывать голосовые.');
+            mic.disabled = true;
+            navigator.mediaDevices.getUserMedia({ audio: true }).then(function (stream) {
+                var release = function () { stream.getTracks().forEach(function (t) { t.stop(); }); };
+                mic.disabled = false;
+                if (mine !== shown) return release();
+                var type = ['audio/mp4', 'audio/webm', 'audio/ogg'].filter(function (t) { return MediaRecorder.isTypeSupported(t); })[0];
+                var media = new MediaRecorder(stream, type ? { mimeType: type } : {});
+                var parts = [], keepIt = false;
+                var idle = function () {
+                    recorder = null;
+                    mic.textContent = '🎤';
+                    cancel.hidden = true;
+                    clip.hidden = false;
+                };
+                media.ondataavailable = function (e) { parts.push(e.data); };
+                media.onstop = function () {
+                    release();
+                    if (!keepIt) return;
+                    var real = (media.mimeType || type || 'audio/webm').split(';')[0];
+                    var blob = new Blob(parts, { type: real });
+                    sendFiles([new File([blob], 'Голосовое.' + (real === 'audio/mp4' ? 'm4a' : real.split('/')[1]), { type: real })]);
+                };
+                recorder = {
+                    send: function () { keepIt = true; idle(); media.stop(); },
+                    cancel: function () { idle(); media.stop(); status(''); }
+                };
+                media.start();
+                mic.textContent = '⏹';
+                cancel.hidden = false;
+                clip.hidden = true;
+                status('Идёт запись… ⏹ отправить, ✕ отменить.');
+            }).catch(function () {
+                mic.disabled = false;
+                status('Нет доступа к микрофону. Проверьте разрешения.');
+            });
+        }
+
+        var grow = function () {
+            text.style.height = 'auto';
+            text.style.height = Math.min(text.scrollHeight + 2, 140) + 'px';
+        };
+        text.oninput = grow;
+        // на компьютере Enter отправляет, Shift+Enter переносит строку
+        text.onkeydown = function (e) {
+            if (e.key === 'Enter' && !e.shiftKey && !e.isComposing && window.matchMedia('(pointer: fine)').matches) {
+                e.preventDefault();
+                composer.requestSubmit();
+            }
+        };
+        composer.onsubmit = function (e) {
+            e.preventDefault();
+            var body = text.value.trim();
+            if (!body || send.disabled) return;
+            send.disabled = true;
+            status('');
+            rest('messages', 'POST', { student_id: room, body: body }).then(function () {
+                text.value = '';
+                grow();
+                return sent();
+            }).catch(failed).then(function () { send.disabled = false; });
+        };
+        load();
+        chatTimer = setInterval(function () { if (!document.hidden) load(); }, 4000);
+    }
+
+    pages.chat = function (box) {
+        box.className = 'chat';
+        if (!teacher()) {
+            chatWith = me.id;
+            dialog(el(box, 'section', '', 'dialog'), me.id, 'Учитель');
+            return Promise.resolve();
+        }
+        var mine = shown;
+        return students().then(function (list) {
+            if (mine !== shown) return;
+            if (!list.length) return el(box, 'p', 'Пока нет учеников. Добавьте их в разделе «Регистрация».');
+            if (!list.some(function (u) { return u.id === chatWith; })) chatWith = wide() ? list[0].id : '';
+            box.classList.toggle('opened', !!chatWith);
+            var side = el(box, 'aside', '', 'contacts');
+            list.forEach(function (u) {
+                var b = button(side, u.name, function () { chatWith = u.id; render(); });
+                if (u.id === chatWith) b.setAttribute('aria-current', 'true');
+            });
+            var user = list.filter(function (u) { return u.id === chatWith; })[0];
+            if (user) dialog(el(box, 'section', '', 'dialog'), user.id, user.name);
+        });
     };
 
     function remove(card, table, id, what) {
@@ -233,7 +434,7 @@
                 }
                 var actions = el(c, 'p', '', 'row');
                 if (u.role === 'student') {
-                    link(actions, 'Позвонить', 'room.html?v=5&student=' + u.id, 'button');
+                    link(actions, 'Позвонить', 'room.html?v=6&start=video&student=' + u.id, 'button');
                     button(actions, 'Написать', function () { chatWith = u.id; open('chat'); }, 'plain');
                 }
                 var update = function (name, active) {
@@ -324,6 +525,10 @@
     function render() {
         clearInterval(chatTimer);
         shown++;
+        dropRecording();
+        urls.forEach(function (u) { URL.revokeObjectURL(u); });
+        urls = [];
+        document.body.classList.toggle('chatting', tab === 'chat');
         status('');
         $('tabs').textContent = '';
         menu().forEach(function (item) {
@@ -334,11 +539,20 @@
         $('view').textContent = '';
         pages[tab](el($('view'), 'div')).catch(failed);
     }
+    // входящий вызов: ученику от учителя, учителю от ученика
     function ring() {
         if (document.hidden) return;
-        rest('calls?select=call_id&answer=is.null&student_id=eq.' + me.id).then(function (rows) {
-            $('ring').hidden = !rows.length;
-        }).catch(function () {});
+        var fresh = '&created_at=gt.' + new Date(Date.now() - 5 * 60000).toISOString();
+        rest('calls?select=*&answer=is.null' + (teacher() ? '&from_student=is.true' + fresh : '&student_id=eq.' + me.id)).then(function (rows) {
+            var call = rows.filter(function (c) { return teacher() || !c.from_student; })[0];
+            $('ring').hidden = !call;
+            if (!call) return;
+            $('answer').href = 'room.html?v=6&answer=' + call.call_id;
+            if (!teacher()) { $('caller').textContent = 'Учитель звонит'; return; }
+            return rest('profiles?select=name&id=eq.' + call.student_id).then(function (p) {
+                $('caller').textContent = 'Звонит ' + ((p[0] && p[0].name) || 'ученик');
+            });
+        }).catch(function () {}); // пока не выполнен db/chat.sql, у учителя запрос не проходит
     }
     function enter(profile) {
         me = profile;
@@ -353,10 +567,8 @@
         var wanted = location.hash.slice(1);
         tab = menu().some(function (i) { return i[0] === wanted; }) ? wanted : teacher() ? 'people' : 'chat';
         render();
-        if (!teacher()) {
-            ring();
-            setInterval(ring, 5000);
-        }
+        ring();
+        setInterval(ring, 4000);
     }
 
     $('login').onsubmit = function (e) {

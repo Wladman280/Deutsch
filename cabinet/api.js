@@ -50,7 +50,29 @@
     function me() {
         return api('/rest/v1/profiles?select=*&id=eq.' + session.user.id).then(function (rows) { return rows[0]; });
     }
+    // файлы хранилища: тело отправляется как есть, ответ при скачивании приходит файлом
+    function storage(path, blob) {
+        var send = function () {
+            var h = { apikey: CFG.KEY, Authorization: 'Bearer ' + (session && session.access_token) };
+            if (blob) h['Content-Type'] = blob.type || 'application/octet-stream';
+            return fetch(CFG.URL + '/storage/v1/object/' + path, { method: blob ? 'POST' : 'GET', headers: h, body: blob })
+                .then(function (r) {
+                    if (r.ok) return blob ? null : r.blob();
+                    return r.text().then(function (t) {
+                        var data = null;
+                        try { data = JSON.parse(t); } catch (e) { data = null; }
+                        throw Object.assign(new Error((data && data.message) || t), { status: r.status });
+                    });
+                });
+        };
+        return send().catch(function (e) {
+            // хранилище сообщает о просроченном входе не только кодом 401
+            if (!session || (e.status !== 401 && !/exp|jwt/i.test(e.message))) throw e;
+            return renew().then(send);
+        });
+    }
     window.api = api;
+    window.storage = storage;
     window.account = {
         // ник без @ превращается в служебный адрес; почта тоже принимается
         login: function (name, password) {

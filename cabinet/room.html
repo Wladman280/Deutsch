@@ -5,13 +5,13 @@
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <meta name="robots" content="noindex,nofollow">
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self'; connect-src https://b9a2523710f7c1f5caa443037e56b143.supa.tatcloud.ru">
-  <title>Видеоурок</title>
-  <link rel="stylesheet" href="cabinet.css?v=2">
+  <title>Звонок</title>
+  <link rel="stylesheet" href="cabinet.css?v=3">
 </head>
 <body>
   <header><a href="./">← В кабинет</a></header>
   <main>
-    <h2>Видеоурок</h2>
+    <h2 id="title">Звонок</h2>
     <form id="login" class="card">
       <label>Ник <input id="name" autocomplete="username" autocapitalize="none" required></label>
       <label>Пароль <input id="password" type="password" autocomplete="current-password" required></label>
@@ -20,9 +20,12 @@
 
     <div id="lobby" hidden>
       <p id="who"></p>
-      <div id="teacher" class="card" hidden>
-        <label>Ученик <select id="student"></select></label>
-        <button type="button" id="call">Позвонить</button>
+      <div id="outgoing" class="card">
+        <label id="pick" hidden>Ученик <select id="student"></select></label>
+        <p class="row">
+          <button type="button" id="video">Видеозвонок</button>
+          <button type="button" id="audio">Аудиозвонок</button>
+        </p>
       </div>
       <button type="button" id="join" hidden>Ответить на вызов</button>
     </div>
@@ -41,7 +44,7 @@
     <p id="status" role="status"></p>
   </main>
   <script src="config.js?v=2"></script>
-  <script src="api.js?v=2"></script>
-  <script src="room.js?v=4"></script>
+  <script src="api.js?v=3"></script>
+  <script src="room.js?v=6"></script>
 </body>
 </html>

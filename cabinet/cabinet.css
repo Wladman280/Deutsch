@@ -12,9 +12,6 @@ nav button[aria-current] { background: #f78536; }
 .card h3 { margin: 0 0 6px; color: #f78536; }
 .card p { margin: 4px 0; white-space: pre-line; }
 input, textarea, select { display: block; width: 100%; margin: 4px 0 10px; padding: 10px; font: inherit; border: 0; border-radius: 8px; }
-.msg { max-width: 85%; width: fit-content; margin: 8px 0; padding: 8px 12px; background: rgba(0,0,0,.35); border-radius: 12px; white-space: pre-line; overflow-wrap: anywhere; }
-.msg.mine { margin-left: auto; background: #a85a22; }
-.msg small { display: block; opacity: .75; }
 [hidden] { display: none !important; }
 .link { color: #ffb27a; }
 .videos { display: grid; gap: 10px; }
@@ -26,9 +23,53 @@ a.button { display: inline-block; padding: 10px 16px; color: #fff; background: #
 .row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .card .row { margin-top: 10px; white-space: normal; }
 .card.off { opacity: .6; }
-.log { max-height: 55vh; overflow-y: auto; }
 .ring { border: 2px solid #f78536; }
 .warn { padding: 10px; background: #fff3cd; color: #4a3b00; border-radius: 8px; }
 input, textarea, select { color: #111; background: #fff; }
 main nav { padding-left: 0; padding-right: 0; }
 #view a:not(.button) { color: #ffb27a; }
+
+/* ---------- чат на весь экран ---------- */
+body.chatting { height: 100vh; height: 100dvh; display: flex; flex-direction: column; overflow: hidden; }
+.chatting header { padding: 8px 12px; }
+.chatting main { flex: 1; min-height: 0; width: 100%; max-width: none; padding: 0; display: flex; flex-direction: column; }
+.chatting #who { display: none; }
+.chatting #app, .chatting #view { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+.chatting #tabs { flex: none; flex-wrap: nowrap; overflow-x: auto; max-width: none; width: 100%; padding: 8px; }
+#tabs button { flex: none; }
+.chatting #ring { margin: 0 8px 8px; }
+.chatting #status { margin: 0; padding: 0 12px; }
+.chat { flex: 1; min-height: 0; display: flex; }
+.chat > p { padding: 0 16px; }
+.contacts { width: 100%; overflow-y: auto; background: rgba(0,0,0,.2); }
+.contacts button { display: block; width: 100%; text-align: left; padding: 14px 16px; background: none; border-radius: 0; border-bottom: 1px solid rgba(255,255,255,.08); }
+.contacts button[aria-current] { background: rgba(247,133,54,.35); }
+.chat.opened .contacts { display: none; }
+.dialog { flex: 1; min-width: 0; min-height: 0; display: flex; flex-direction: column; }
+.bar { display: flex; align-items: center; gap: 8px; padding: 6px 10px; background: rgba(0,0,0,.3); }
+.bar strong { flex: 1; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+button.icon { flex: none; width: 42px; height: 42px; padding: 0; border-radius: 50%; background: rgba(255,255,255,.15); }
+button.icon.send { background: #f78536; }
+button:disabled { opacity: .5; }
+.log { flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; padding: 8px 10px; }
+.day { align-self: center; margin: 6px 0; padding: 2px 10px; font-size: 13px; background: rgba(0,0,0,.3); border-radius: 10px; }
+.msg { flex: none; align-self: flex-start; max-width: min(85%, 560px); margin: 3px 0; padding: 7px 12px; background: rgba(0,0,0,.35); border-radius: 14px; overflow-wrap: anywhere; }
+.msg.mine { align-self: flex-end; background: #a85a22; }
+.msg p { margin: 0; white-space: pre-wrap; }
+.msg small, .msg time { display: block; font-size: 12px; opacity: .7; }
+.msg time { text-align: right; }
+.msg img { display: block; max-width: 100%; max-height: 300px; border-radius: 8px; cursor: pointer; }
+.msg audio { display: block; width: 240px; max-width: 100%; }
+button.file { text-align: left; border-radius: 10px; background: rgba(255,255,255,.15); overflow-wrap: anywhere; }
+.composer { display: flex; align-items: flex-end; gap: 6px; padding: 8px; padding-bottom: calc(8px + env(safe-area-inset-bottom)); background: rgba(0,0,0,.3); }
+.composer textarea { flex: 1; min-width: 0; margin: 0; height: 42px; resize: none; border-radius: 20px; padding: 9px 14px; }
+@media (min-width: 720px) {
+  .contacts, .chat.opened .contacts { display: block; flex: none; width: 260px; }
+  button.back { display: none; }
+}
+
+/* ---------- звонок ---------- */
+.videos.audio { min-height: 120px; place-content: center; text-align: center; }
+.videos.audio video { display: block; width: 1px; height: 1px; opacity: 0; }
+.videos.audio::before { content: "📞"; font-size: 64px; }
+.videos.audio video#remote[controls] { width: 260px; height: 48px; opacity: 1; }
