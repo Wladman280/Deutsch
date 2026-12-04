@@ -258,9 +258,11 @@
         if (teacher()) icon(bar, '‹', 'К списку учеников', function () { chatWith = ''; render(); }, 'back');
         var other = teacher() ? room : Object.keys(photos || {}).filter(function (id) { return id !== me.id; })[0];
         avatar(bar, other || 'teacher', title);
-        el(bar, 'strong', title);
+        var heading = el(bar, 'div', '', 'title');
+        el(heading, 'strong', title);
+        presence(heading, teacher() ? room : 'teacher');
         var call = function (type) {
-            location.href = 'room.html?v=6&start=' + type + (teacher() ? '&student=' + room : '');
+            location.href = 'room.html?v=7&start=' + type + (teacher() ? '&student=' + room : '');
         };
         icon(bar, '📞', 'Аудиозвонок', function () { call('audio'); });
         icon(bar, '🎥', 'Видеозвонок', function () { call('video'); });
@@ -539,7 +541,10 @@
             list.forEach(function (u) {
                 var b = button(side, '', function () { chatWith = u.id; render(); });
                 avatar(b, u.id, u.name);
-                el(b, 'span', u.name);
+                var info = el(b, 'span', '', 'title');
+                el(info, 'span', u.name);
+                presence(info, u.id);
+                badge(b, u.id);
                 if (u.id === chatWith) b.setAttribute('aria-current', 'true');
             });
             var user = list.filter(function (u) { return u.id === chatWith; })[0];
@@ -637,7 +642,9 @@
                 var c = el(box, 'div', '', 'card' + (u.active ? '' : ' off'));
                 var head = el(c, 'div', '', 'head');
                 avatar(head, u.id, u.name, 'big');
-                el(head, 'h3', u.name);
+                var info = el(head, 'div', '', 'title');
+                el(info, 'h3', u.name);
+                presence(info, u.id);
                 el(c, 'p', ROLES[u.role] + (u.active ? '' : ' · доступ отключён'));
                 el(c, 'p', 'Ник: ' + (u.login || 'вход по почте'));
                 var row = el(c, 'p', '', 'row');
@@ -658,7 +665,7 @@
                 photoButtons(el(c, 'p', '', 'row'), u.id);
                 var actions = el(c, 'p', '', 'row');
                 if (u.role === 'student') {
-                    link(actions, 'Позвонить', 'room.html?v=6&start=video&student=' + u.id, 'button');
+                    link(actions, 'Позвонить', 'room.html?v=7&start=video&student=' + u.id, 'button');
                     button(actions, 'Написать', function () { chatWith = u.id; open('chat'); }, 'plain');
                 }
                 var update = function (name, active) {
@@ -742,7 +749,8 @@
     pages.home = function (box) {
         box.className = 'home';
         menu().forEach(function (item) {
-            button(box, item[1], function () { open(item[0]); });
+            var b = button(box, item[1], function () { open(item[0]); });
+            if (item[0] === 'chat') badge(b);
         });
         return Promise.resolve();
     };
@@ -774,27 +782,151 @@
         menu().forEach(function (item) {
             var b = button($('tabs'), item[1], function () { open(item[0]); });
             if (item[0] === tab) b.setAttribute('aria-current', 'page');
+            if (item[0] === 'chat') badge(b);
         });
         // новый контейнер: поздний ответ старого раздела не попадёт в новый
         $('view').textContent = '';
         var box = el($('view'), 'div'), page = tab, mine = shown;
-        loadPhotos().then(function () { if (mine === shown) return pages[page](box); }).catch(failed);
+        loadPhotos().then(function () { if (mine === shown) return pages[page](box); }).then(function () {
+            if (me) paint();
+        }).catch(failed);
     }
+    // ---------- в сети, звонки и новые сообщения ----------
+    var seen = {};            // id → { online, at }
+    var unread = {};          // id ученика → число непрочитанных
+    var latest = {};          // таблица → последний виденный id
+    var call = null, ticks = 0, checking = false, rung = '';
+    var TITLE = document.title;
+
+    function presenceText(id) {
+        var p = seen[id];
+        if (!p) return '';
+        if (p.online) return 'в сети';
+        var when = new Date(p.at), now = new Date();
+        var time = when.toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' });
+        var day = when.toDateString() === now.toDateString() ? 'сегодня'
+            : when.toDateString() === new Date(now - 864e5).toDateString() ? 'вчера'
+            : when.toLocaleDateString('ru-RU', { day: 'numeric', month: 'long' });
+        return 'был(а) в сети ' + day + ' в ' + time;
+    }
+    // для ученика «Учитель» — тот из учителей, кто был в сети позже всех
+    function staffId() {
+        return Object.keys(seen).sort(function (a, b) { return (seen[b].online - seen[a].online) || (seen[b].at - seen[a].at); })[0];
+    }
+    function presence(parent, id) {
+        var n = el(parent, 'small', '', 'presence');
+        n.dataset.user = id;
+        return n;
+    }
+    // обновить на месте статусы и счётчики непрочитанного
+    function paint() {
+        Array.from(document.querySelectorAll('.presence')).forEach(function (n) {
+            var id = n.dataset.user === 'teacher' ? staffId() : n.dataset.user;
+            n.textContent = presenceText(id);
+            n.classList.toggle('on', !!(seen[id] && seen[id].online));
+        });
+        if (tab === 'chat' && !document.hidden && chatWith) delete unread[chatWith];
+        var total = 0;
+        Object.keys(unread).forEach(function (id) { total += unread[id]; });
+        Array.from(document.querySelectorAll('.badge')).forEach(function (n) {
+            var count = n.dataset.user ? unread[n.dataset.user] || 0 : total;
+            n.textContent = count || '';
+            n.hidden = !count;
+        });
+        document.title = (total ? '(' + total + ') ' : '') + TITLE;
+    }
+    function badge(parent, id) {
+        var n = el(parent, 'span', '', 'badge');
+        if (id) n.dataset.user = id;
+        n.hidden = true;
+    }
+    function lookAround() {
+        return rpc('presence_list').then(function (rows) {
+            seen = {};
+            rows.forEach(function (r) { seen[r.user_id] = { online: r.online, at: Date.now() - r.ago * 1000 }; });
+            paint();
+        }).catch(function () {}); // пока не выполнен db/presence.sql, статусов нет
+    }
+
     // входящий вызов: ученику от учителя, учителю от ученика
     function ring() {
-        if (document.hidden) return;
         var fresh = '&created_at=gt.' + new Date(Date.now() - 5 * 60000).toISOString();
-        rest('calls?select=*&answer=is.null' + (teacher() ? '&from_student=is.true' + fresh : '&student_id=eq.' + me.id)).then(function (rows) {
-            var call = rows.filter(function (c) { return teacher() || !c.from_student; })[0];
+        return rest('calls?select=*&answer=is.null' + (teacher() ? '&from_student=is.true' + fresh : '&student_id=eq.' + me.id)).then(function (rows) {
+            call = rows.filter(function (c) { return teacher() || !c.from_student; })[0] || null;
             $('ring').hidden = !call;
-            if (!call) return;
-            $('answer').href = 'room.html?v=6&answer=' + call.call_id;
-            if (!teacher()) { $('caller').textContent = 'Учитель звонит'; return; }
-            return rest('profiles?select=name&id=eq.' + call.student_id).then(function (p) {
-                $('caller').textContent = 'Звонит ' + ((p[0] && p[0].name) || 'ученик');
+            if (!call) { rung = ''; return; }
+            $('answer').href = 'room.html?v=7&answer=' + call.call_id;
+            var found = call;
+            var name = !teacher() ? Promise.resolve(null) : rest('profiles?select=name&id=eq.' + found.student_id);
+            return name.then(function (p) {
+                var text = teacher() ? 'Звонит ' + ((p && p[0] && p[0].name) || 'ученик') : 'Учитель звонит';
+                $('caller').textContent = text;
+                notify.sound('call');
+                if (rung !== found.call_id) {
+                    rung = found.call_id;
+                    notify.show('Входящий звонок', text, 'call');
+                }
             });
         }).catch(function () {}); // пока не выполнен db/chat.sql, у учителя запрос не проходит
     }
+    function decline() {
+        if (!call) return;
+        var done = teacher() ? rest('calls?call_id=eq.' + call.call_id, 'DELETE') : rpc('student_end_call', { p_call_id: call.call_id });
+        done.then(function () { call = null; $('ring').hidden = true; }).catch(failed);
+    }
+
+    // новые строки таблицы с прошлой проверки; первый раз только запоминаем, где остановились
+    function news(table, fields) {
+        var first = latest[table] === undefined;
+        var query = first ? '?select=id&order=id.desc&limit=1' : '?select=' + fields + '&id=gt.' + latest[table] + '&order=id.asc&limit=100';
+        return rest(table + query).then(function (rows) {
+            if (first) { latest[table] = rows[0] ? rows[0].id : 0; return []; }
+            if (rows.length) latest[table] = rows[rows.length - 1].id;
+            return rows;
+        });
+    }
+    function inbox() {
+        return news('messages', 'id,student_id,sender_id,body').then(function (rows) {
+            var mine = rows.filter(function (m) {
+                return m.sender_id !== me.id && (!teacher() || m.sender_id === m.student_id);
+            });
+            if (!mine.length) return;
+            mine.forEach(function (m) { unread[m.student_id] = (unread[m.student_id] || 0) + 1; });
+            var last = mine[mine.length - 1];
+            var from = !teacher() ? Promise.resolve(null) : rest('profiles?select=name&id=eq.' + last.student_id);
+            return from.then(function (p) {
+                notify.sound('message');
+                notify.show(teacher() ? (p && p[0] && p[0].name) || 'Ученик' : 'Учитель', last.body.slice(0, 120), 'message');
+                paint();
+            });
+        });
+    }
+    function homework() {
+        return Promise.all([['tasks', 'Новое задание'], ['lessons', 'Новый материал']].map(function (kind) {
+            return news(kind[0], 'id,title').then(function (rows) {
+                if (!rows.length) return;
+                notify.sound('message');
+                notify.show(kind[1], rows[rows.length - 1].title, kind[0]);
+                status(kind[1] + ': ' + rows[rows.length - 1].title);
+            });
+        }));
+    }
+    // каждые 3 секунды, в том числе в свёрнутом окне
+    function tick() {
+        if (checking) return;
+        checking = true;
+        var n = ticks++;
+        if (n % 10 === 0) rpc('ping').catch(function () {});
+        var work = [ring(), inbox()];
+        if (n % 5 === 0) work.push(lookAround());
+        if (!teacher() && n % 5 === 0) work.push(homework());
+        Promise.all(work).catch(function () {}).then(function () {
+            checking = false;
+            $('allow').hidden = !notify.needed();
+            paint();
+        });
+    }
+
     function enter(profile) {
         me = profile;
         if (!me || !me.active) {
@@ -808,8 +940,8 @@
         var wanted = location.hash.slice(1);
         tab = menu().some(function (i) { return i[0] === wanted; }) ? wanted : 'home';
         render();
-        ring();
-        setInterval(ring, 4000);
+        tick();
+        notify.every(3000, tick);
     }
 
     $('login').onsubmit = function (e) {
@@ -819,7 +951,21 @@
             status(err.status === 400 ? 'Неверный ник или пароль.' : 'Нет связи с базой. Попробуйте ещё раз.');
         });
     };
-    $('exit').onclick = account.logout;
+    $('exit').onclick = function () {
+        rpc('ping', { p_online: false }).catch(function () {}).then(account.logout);
+    };
+    $('allow').onclick = function () {
+        notify.enable().then(function () {
+            notify.sound('message');
+            $('allow').hidden = true;
+            if (window.Notification && Notification.permission === 'denied') {
+                status('Уведомления запрещены в настройках браузера. Звук при открытом кабинете будет.');
+            }
+        });
+    };
+    $('decline').onclick = decline;
+    // вернулись в окно: сразу снимаем счётчик
+    document.addEventListener('visibilitychange', function () { if (me && me.active) paint(); });
     // внутри раздела стрелка ведёт в кабинет, на главной кабинета и до входа на сайт
     $('back').onclick = function (e) {
         if (!me || !me.active || tab === 'home') return;

@@ -6,7 +6,7 @@
   <meta name="robots" content="noindex,nofollow">
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self'; img-src 'self' blob: data:; media-src blob:; connect-src https://b9a2523710f7c1f5caa443037e56b143.supa.tatcloud.ru">
   <title>Личный кабинет</title>
-  <link rel="stylesheet" href="cabinet.css?v=7">
+  <link rel="stylesheet" href="cabinet.css?v=8">
 </head>
 <body>
   <header>
@@ -23,9 +23,11 @@
     </form>
     <div id="app" hidden>
       <h2 id="who"></h2>
+      <button type="button" id="allow" hidden>🔔 Включить звук и уведомления</button>
       <div id="ring" class="card ring" hidden>
         <p id="caller">Входящий звонок</p>
-        <a class="button" id="answer" href="room.html?v=6">Ответить</a>
+        <a class="button" id="answer" href="room.html?v=7">Ответить</a>
+        <button type="button" id="decline" class="plain">Отклонить</button>
       </div>
       <nav id="tabs" aria-label="Разделы кабинета"></nav>
       <div id="view"></div>
@@ -34,6 +36,7 @@
   </main>
   <script src="config.js?v=2"></script>
   <script src="api.js?v=4"></script>
-  <script src="cabinet.js?v=14"></script>
+  <script src="notify.js?v=1"></script>
+  <script src="cabinet.js?v=15"></script>
 </body>
 </html>

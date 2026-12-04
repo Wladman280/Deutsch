@@ -21,6 +21,10 @@
         if (!me || !me.active) return status('Доступ ещё не включён. Напишите учителю.');
         $('password').value = '';
         $('login').hidden = true;
+        // во время звонка остаёмся «в сети»
+        var ping = function () { api('/rest/v1/rpc/ping', 'POST', {}).catch(function () {}); };
+        ping();
+        notify.every(30000, ping);
         $('who').textContent = 'Вы вошли: ' + me.name;
         lobby();
     }
@@ -57,6 +61,10 @@
                     return false;
                 }
                 status(incoming ? (teacher() ? 'Вам звонит ученик.' : 'Учитель звонит.') : idle);
+                if (incoming) {
+                    notify.sound('call');
+                    notify.show('Входящий звонок', $('status').textContent, 'call');
+                }
             });
         });
     }
