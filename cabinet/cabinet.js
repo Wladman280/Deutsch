@@ -738,6 +738,15 @@
         return Promise.resolve();
     };
 
+    // главная кабинета: разделы крупными кнопками
+    pages.home = function (box) {
+        box.className = 'home';
+        menu().forEach(function (item) {
+            button(box, item[1], function () { open(item[0]); });
+        });
+        return Promise.resolve();
+    };
+
     // ---------- оболочка ----------
     function menu() {
         return teacher()
@@ -746,7 +755,7 @@
     }
     function open(name) {
         tab = name;
-        history.replaceState(null, '', '#' + name);
+        history.replaceState(null, '', name === 'home' ? location.pathname : '#' + name);
         render();
     }
     function render() {
@@ -758,6 +767,10 @@
         document.body.classList.toggle('chatting', tab === 'chat');
         status('');
         $('tabs').textContent = '';
+        var home = tab === 'home';
+        $('who').hidden = !home;
+        $('tabs').hidden = home;
+        $('back').textContent = home ? '← На сайт' : '← В кабинет';
         menu().forEach(function (item) {
             var b = button($('tabs'), item[1], function () { open(item[0]); });
             if (item[0] === tab) b.setAttribute('aria-current', 'page');
@@ -793,7 +806,7 @@
         $('app').hidden = $('exit').hidden = false;
         $('who').textContent = 'Здравствуйте, ' + me.name + '!';
         var wanted = location.hash.slice(1);
-        tab = menu().some(function (i) { return i[0] === wanted; }) ? wanted : teacher() ? 'people' : 'chat';
+        tab = menu().some(function (i) { return i[0] === wanted; }) ? wanted : 'home';
         render();
         ring();
         setInterval(ring, 4000);
@@ -807,5 +820,11 @@
         });
     };
     $('exit').onclick = account.logout;
+    // внутри раздела стрелка ведёт в кабинет, на главной кабинета и до входа на сайт
+    $('back').onclick = function (e) {
+        if (!me || !me.active || tab === 'home') return;
+        e.preventDefault();
+        open('home');
+    };
     account.restore().then(function (p) { if (p) enter(p); }).catch(function () {});
 })();
