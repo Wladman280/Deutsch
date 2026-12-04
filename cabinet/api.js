@@ -2,12 +2,12 @@
 (function () {
     "use strict";
     var CFG = window.CABINET, KEY = 'de_session', session = null;
-    try { session = JSON.parse(sessionStorage.getItem(KEY)); } catch (e) { session = null; }
+    try { session = JSON.parse(localStorage.getItem(KEY)); } catch (e) { session = null; }
     function keep(s) {
         session = s;
         try {
-            if (s) sessionStorage.setItem(KEY, JSON.stringify(s));
-            else sessionStorage.removeItem(KEY);
+            if (s) localStorage.setItem(KEY, JSON.stringify(s));
+            else localStorage.removeItem(KEY);
         } catch (e) { /* без хранилища вход действует только на этой странице */ }
     }
     function request(path, method, body, headers, auth) {
@@ -26,12 +26,25 @@
     function token(grant, body) {
         return request('/auth/v1/token?grant_type=' + grant, 'POST', body).then(keep);
     }
+    var renewing = null; // один общий запрос обновления на все параллельные вызовы
+    function renew() {
+        if (!renewing) {
+            renewing = token('refresh_token', { refresh_token: session.refresh_token }).then(function () {
+                renewing = null;
+            }, function (e) {
+                renewing = null;
+                if (e.status === 400 || e.status === 401) { keep(null); location.reload(); }
+                throw e;
+            });
+        }
+        return renewing;
+    }
     // токен живёт около часа: при отказе обновляем и повторяем
     function api(path, method, body, headers) {
         var send = function () { return request(path, method, body, headers, session && session.access_token); };
         return send().catch(function (e) {
             if (e.status !== 401 || !session) throw e;
-            return token('refresh_token', { refresh_token: session.refresh_token }).then(send);
+            return renew().then(send);
         });
     }
     function me() {
@@ -47,6 +60,10 @@
         },
         restore: function () { return session ? me() : Promise.resolve(null); },
         password: function (value) { return api('/auth/v1/user', 'PUT', { password: value }); },
-        logout: function () { keep(null); location.reload(); }
+        forget: function () { keep(null); },
+        logout: function () {
+            var end = function () { keep(null); location.href = location.pathname; };
+            api('/auth/v1/logout?scope=local', 'POST').then(end, end);
+        }
     };
 })();

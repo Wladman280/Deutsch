@@ -2,45 +2,8 @@
 <html lang="ru">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width,initial-scale=1">
-  <meta name="robots" content="noindex,nofollow">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self'; connect-src https://b9a2523710f7c1f5caa443037e56b143.supa.tatcloud.ru">
-  <title>Люди и доступ</title>
-  <link rel="stylesheet" href="cabinet.css">
+  <meta http-equiv="refresh" content="0; url=./">
+  <title>Личный кабинет</title>
 </head>
-<body>
-  <header><a href="./">← В кабинет</a><button type="button" id="exit" hidden>Выйти</button></header>
-  <main>
-    <h2>Люди и доступ</h2>
-    <form id="login" class="card">
-      <label>Ник <input id="name" autocomplete="username" autocapitalize="none" required></label>
-      <label>Пароль <input id="password" type="password" autocomplete="current-password" required></label>
-      <button>Войти</button>
-    </form>
-    <div id="panel" hidden>
-      <p id="who"></p>
-      <p><a class="link" href="room.html?v=4">Видеоурок</a></p>
-      <div id="manage" hidden>
-        <form id="add" class="card">
-          <h3>Новый пользователь</h3>
-          <label>Имя <input id="newname" maxlength="100" required></label>
-          <label>Ник (латиницей) <input id="newlogin" minlength="3" maxlength="30" autocapitalize="none" autocomplete="off" required></label>
-          <label>Пароль (не короче 8 знаков) <input id="newpass" minlength="8" maxlength="72" autocapitalize="none" autocomplete="off" required></label>
-          <label id="rolebox" hidden>Роль <select id="newrole"><option value="student">Ученик</option><option value="teacher">Учитель</option></select></label>
-          <button>Зарегистрировать</button>
-        </form>
-        <div id="invite" class="card" hidden></div>
-        <div id="list"></div>
-      </div>
-      <form id="own" class="card">
-        <label>Мой новый пароль <input id="ownpass" type="password" minlength="8" maxlength="72" autocomplete="new-password" required></label>
-        <button>Сменить пароль</button>
-      </form>
-    </div>
-    <p id="status" role="status"></p>
-  </main>
-  <script src="config.js?v=2"></script>
-  <script src="api.js?v=1"></script>
-  <script src="users.js?v=1"></script>
-</body>
+<body><a href="./">Перейти в кабинет</a></body>
 </html>

@@ -36,6 +36,8 @@
             api('/rest/v1/profiles?select=id,name&role=eq.student&active=eq.true&order=name').then(function (list) {
                 $('student').textContent = '';
                 list.forEach(function (s) { $('student').add(new Option(s.name, s.id)); });
+                var wanted = new URLSearchParams(location.search).get('student');
+                if (list.some(function (s) { return s.id === wanted; })) $('student').value = wanted;
                 $('call').disabled = !list.length;
                 status(list.length ? '' : 'Пока нет учеников с включённым доступом.');
             }).catch(function () { status('Не удалось получить список учеников.'); });
