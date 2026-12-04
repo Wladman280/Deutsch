@@ -6,7 +6,7 @@
   <meta name="robots" content="noindex,nofollow">
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self'; connect-src https://b9a2523710f7c1f5caa443037e56b143.supa.tatcloud.ru">
   <title>Звонок</title>
-  <link rel="stylesheet" href="cabinet.css?v=9">
+  <link rel="stylesheet" href="cabinet.css?v=10">
 </head>
 <body>
   <header><a href="./">← В кабинет</a></header>
@@ -31,22 +31,22 @@
       <button type="button" id="join" class="go big" hidden>Ответить на вызов</button>
     </div>
 
-    <div id="stage" hidden>
+    <div id="stage" class="call-stage" hidden>
       <div class="videos">
         <video id="remote" autoplay playsinline></video>
         <video id="local" autoplay playsinline muted></video>
       </div>
-      <p>
-        <button type="button" id="mic" class="plain">Выключить микрофон</button>
-        <button type="button" id="cam" class="plain">Выключить камеру</button>
-        <button type="button" id="end" class="hang big">Завершить</button>
-      </p>
+      <div class="call-controls">
+        <button type="button" id="mic" class="call-control">Выключить микрофон</button>
+        <button type="button" id="cam" class="call-control">Выключить камеру</button>
+        <button type="button" id="end" class="call-control hang">Завершить</button>
+      </div>
     </div>
     <p id="status" role="status"></p>
   </main>
   <script src="config.js?v=2"></script>
   <script src="api.js?v=5"></script>
   <script src="notify.js?v=3"></script>
-  <script src="room.js?v=8"></script>
+  <script src="room.js?v=9"></script>
 </body>
 </html>
