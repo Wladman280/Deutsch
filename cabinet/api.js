@@ -48,7 +48,12 @@
         });
     }
     function me() {
-        return api('/rest/v1/profiles?select=*&id=eq.' + session.user.id).then(function (rows) { return rows[0]; });
+        if (!session || !session.user) return Promise.resolve(null);
+        return api('/rest/v1/profiles?select=*&id=eq.' + session.user.id).then(function (rows) {
+            if (rows[0]) return rows[0];
+            keep(null);
+            return null;
+        });
     }
     // файлы хранилища: тело отправляется как есть, ответ при скачивании приходит файлом
     function storage(path, blob, method) {
