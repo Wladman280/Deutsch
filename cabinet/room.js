@@ -22,7 +22,12 @@
         $('password').value = '';
         $('login').hidden = true;
         // во время звонка остаёмся «в сети»
-        var ping = function () { api('/rest/v1/rpc/ping', 'POST', {}).catch(function () {}); };
+        var ping = function () {
+            api('/rest/v1/rpc/ping', 'POST', {}).catch(function () {});
+            account.restore().then(function (profile) {
+                if (!profile) { account.forget(); location.reload(); }
+            }).catch(function () {});
+        };
         ping();
         notify.every(30000, ping);
         $('who').textContent = 'Вы вошли: ' + me.name;
