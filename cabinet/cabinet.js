@@ -159,6 +159,7 @@
 
     // ---------- чат ----------
     var urls = [];          // адреса скачанных файлов, освобождаются при смене раздела
+    var refresh = null;     // сверить открытый чат с базой
     var recorder = null;    // идущая запись голосового сообщения
     var MAX_FILE = 20 * 1024 * 1024;
     var SETUP = 'Файлы пока не настроены: выполните в базе db/chat.sql.';
@@ -264,8 +265,8 @@
         var call = function (type) {
             location.href = 'room.html?v=7&start=' + type + (teacher() ? '&student=' + room : '');
         };
-        icon(bar, '📞', 'Аудиозвонок', function () { call('audio'); });
-        icon(bar, '🎥', 'Видеозвонок', function () { call('video'); });
+        icon(bar, '', 'Аудиозвонок', function () { call('audio'); }, 'go phone');
+        icon(bar, '', 'Видеозвонок', function () { call('video'); }, 'go camera');
         if (teacher()) {
             var trash = icon(bar, '🗑', 'Удалить переписку', function () {
                 if (!window.confirm('Удалить всю переписку с «' + title + '» вместе с файлами? Вернуть её будет нельзя.')) return;
@@ -340,7 +341,15 @@
                 var m = item.message;
                 var removed = true;
                 var file = m.file_path ? removeFile(m.file_path) : Promise.resolve(true);
-                file.then(function (ok) { removed = ok; return rest('messages?id=eq.' + m.id, 'DELETE'); })
+                file.then(function (ok) {
+                    removed = ok;
+                    return rest('messages?id=eq.' + m.id, 'DELETE', null, { Prefer: 'return=representation' });
+                }).then(function (rows) {
+                        // пустой ответ: либо уже удалено другим, либо база не разрешила удалять
+                        return rows && rows.length ? rows : rest('messages?select=id&id=eq.' + m.id).then(function (left) {
+                            if (left.length) throw new Error('permission denied');
+                        });
+                    })
                     .then(function () { drop(m.id); status(removed ? '' : LEFT); })
                     .catch(function (e) {
                         failed(/permission denied/i.test(e.message) ? new Error('выполните в базе db/chat-delete.sql') : e);
@@ -518,10 +527,11 @@
             }).then(function () { send.disabled = false; });
         };
         load();
+        refresh = function () { load().then(sync).catch(failed); };
         chatTimer = setInterval(function () {
             if (document.hidden) return;
-            load().then(function () { if (++ticks % 3 === 0) return sync(); }).catch(failed);
-        }, 4000);
+            load().then(function () { if (++ticks % 2 === 0) return sync(); }).catch(failed);
+        }, 3000);
     }
 
     pages.chat = function (box) {
@@ -665,7 +675,7 @@
                 photoButtons(el(c, 'p', '', 'row'), u.id);
                 var actions = el(c, 'p', '', 'row');
                 if (u.role === 'student') {
-                    link(actions, 'Позвонить', 'room.html?v=7&start=video&student=' + u.id, 'button');
+                    link(actions, '🎥 Позвонить', 'room.html?v=7&start=video&student=' + u.id, 'button go');
                     button(actions, 'Написать', function () { chatWith = u.id; open('chat'); }, 'plain');
                 }
                 var update = function (name, active) {
@@ -776,6 +786,7 @@
     }
     function render() {
         clearInterval(chatTimer);
+        refresh = null;
         shown++;
         dropRecording();
         urls.forEach(function (u) { URL.revokeObjectURL(u); });
@@ -835,9 +846,9 @@
         });
         if (tab === 'chat' && !document.hidden && chatWith) delete unread[chatWith];
         var total = 0;
-        Object.keys(unread).forEach(function (id) { total += unread[id]; });
+        Object.keys(unread).forEach(function (id) { total += unread[id].length; });
         Array.from(document.querySelectorAll('.badge')).forEach(function (n) {
-            var count = n.dataset.user ? unread[n.dataset.user] || 0 : total;
+            var count = n.dataset.user ? (unread[n.dataset.user] || []).length : total;
             n.textContent = count || '';
             n.hidden = !count;
         });
@@ -901,13 +912,25 @@
                 return m.sender_id !== me.id && (!teacher() || m.sender_id === m.student_id);
             });
             if (!mine.length) return;
-            mine.forEach(function (m) { unread[m.student_id] = (unread[m.student_id] || 0) + 1; });
+            mine.forEach(function (m) { (unread[m.student_id] = unread[m.student_id] || []).push(m.id); });
             var last = mine[mine.length - 1];
             var from = !teacher() ? Promise.resolve(null) : rest('profiles?select=name&id=eq.' + last.student_id);
             return from.then(function (p) {
                 notify.sound('message');
                 notify.show(teacher() ? (p && p[0] && p[0].name) || 'Ученик' : 'Учитель', last.body.slice(0, 120), 'message');
                 paint();
+            });
+        });
+    }
+    // кто-то удалил сообщения: убираем их из счётчиков
+    function forgetDeleted() {
+        var ids = [].concat.apply([], Object.keys(unread).map(function (k) { return unread[k]; }));
+        if (!ids.length) return Promise.resolve();
+        return rest('messages?select=id&id=in.(' + ids.join() + ')').then(function (rows) {
+            var alive = rows.map(function (r) { return r.id; });
+            Object.keys(unread).forEach(function (k) {
+                unread[k] = unread[k].filter(function (id) { return ids.indexOf(id) === -1 || alive.indexOf(id) !== -1; });
+                if (!unread[k].length) delete unread[k];
             });
         });
     }
@@ -921,6 +944,14 @@
             });
         }));
     }
+    // переключатель всегда на виду и показывает, что сейчас
+    function bell() {
+        var now = notify.state();
+        $('bell').hidden = false;
+        $('bell').textContent = now === 'on' ? '🔔 Включены' : now === 'denied' ? '🔕 Запрещены' : '🔕 Выключены';
+        $('bell').className = now === 'on' ? 'on' : '';
+        $('bell').setAttribute('aria-label', 'Звук и уведомления: ' + (now === 'on' ? 'включены' : 'выключены'));
+    }
     // каждые 3 секунды, в том числе в свёрнутом окне
     function tick() {
         if (checking) return;
@@ -928,11 +959,11 @@
         var n = ticks++;
         if (n % 10 === 0) rpc('ping').catch(function () {});
         var work = [ring(), inbox()];
-        if (n % 5 === 0) work.push(lookAround());
+        if (n % 5 === 0) work.push(lookAround(), forgetDeleted());
         if (!teacher() && n % 5 === 0) work.push(homework());
         Promise.all(work).catch(function () {}).then(function () {
             checking = false;
-            $('allow').hidden = !notify.needed();
+            bell();
             paint();
         });
     }
@@ -950,6 +981,7 @@
         var wanted = location.hash.slice(1);
         tab = menu().some(function (i) { return i[0] === wanted; }) ? wanted : 'home';
         render();
+        bell();
         tick();
         notify.every(3000, tick);
     }
@@ -964,18 +996,22 @@
     $('exit').onclick = function () {
         rpc('ping', { p_online: false }).catch(function () {}).then(account.logout);
     };
-    $('allow').onclick = function () {
-        notify.enable().then(function () {
-            notify.sound('message');
-            $('allow').hidden = true;
-            if (window.Notification && Notification.permission === 'denied') {
-                status('Уведомления запрещены в настройках браузера. Звук при открытом кабинете будет.');
-            }
+    $('bell').onclick = function () {
+        notify.toggle().then(function (now) {
+            bell();
+            if (now === 'denied') status('Уведомления запрещены: разрешите их для этого сайта в настройках браузера или телефона.');
+            else status(now === 'on' ? 'Звук и уведомления включены.' : 'Звук и уведомления выключены.');
         });
     };
     $('decline').onclick = decline;
     // вернулись в окно: сразу снимаем счётчик
-    document.addEventListener('visibilitychange', function () { if (me && me.active) paint(); });
+    var back = function () {
+        if (document.hidden || !me || !me.active) return;
+        if (refresh) refresh();
+        paint();
+    };
+    document.addEventListener('visibilitychange', back);
+    window.addEventListener('focus', back);
     // внутри раздела стрелка ведёт в кабинет, на главной кабинета и до входа на сайт
     $('back').onclick = function (e) {
         if (!me || !me.active || tab === 'home') return;

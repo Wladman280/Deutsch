@@ -10,11 +10,12 @@
   <link rel="apple-touch-icon" href="icon-192.png">
   <link rel="icon" href="icon-192.png">
   <meta name="theme-color" content="#1f323b">
-  <link rel="stylesheet" href="cabinet.css?v=8">
+  <link rel="stylesheet" href="cabinet.css?v=9">
 </head>
 <body>
   <header>
     <a href="../" id="back">← На сайт</a>
+    <button id="bell" type="button" hidden></button>
     <button id="exit" type="button" hidden>Выйти</button>
   </header>
   <main>
@@ -27,11 +28,10 @@
     </form>
     <div id="app" hidden>
       <h2 id="who"></h2>
-      <button type="button" id="allow" hidden>🔔 Включить звук и уведомления</button>
       <div id="ring" class="card ring" hidden>
         <p id="caller">Входящий звонок</p>
-        <a class="button" id="answer" href="room.html?v=7">Ответить</a>
-        <button type="button" id="decline" class="plain">Отклонить</button>
+        <a class="button go" id="answer" href="room.html?v=7">Ответить</a>
+        <button type="button" id="decline" class="hang">Отклонить</button>
       </div>
       <nav id="tabs" aria-label="Разделы кабинета"></nav>
       <div id="view"></div>
@@ -40,7 +40,7 @@
   </main>
   <script src="config.js?v=2"></script>
   <script src="api.js?v=4"></script>
-  <script src="notify.js?v=2"></script>
-  <script src="cabinet.js?v=16"></script>
+  <script src="notify.js?v=3"></script>
+  <script src="cabinet.js?v=17"></script>
 </body>
 </html>

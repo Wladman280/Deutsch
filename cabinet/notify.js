@@ -25,27 +25,49 @@
         tone.start(at);
         tone.stop(at + length);
     }
+    // выбор пользователя запоминается на этом устройстве: '1' включены, '0' выключены
+    var PREF = 'de_notify', pref = null;
+    try { pref = localStorage.getItem(PREF); } catch (e) { pref = null; }
+    function choose(value) {
+        pref = value;
+        try { localStorage.setItem(PREF, value); } catch (e) { /* действует до перезагрузки */ }
+    }
+    function state() {
+        if (pref === '0') return 'off';
+        if (window.Notification && Notification.permission === 'denied') return 'denied';
+        if (window.Notification ? Notification.permission === 'granted' : pref === '1') return 'on';
+        return 'off';
+    }
+
     window.notify = {
         unlock: unlock,
+        state: state,
+        // нажатие на переключатель: включить или выключить
+        toggle: function () {
+            if (state() === 'on') {
+                choose('0');
+                return Promise.resolve('off');
+            }
+            choose('1');
+            unlock();
+            var ask = window.Notification && Notification.permission === 'default'
+                ? Promise.resolve(Notification.requestPermission()) : Promise.resolve();
+            return ask.then(function () {
+                if (audio) audio.resume().then(function () { window.notify.sound('message'); }).catch(function () {});
+                return state();
+            });
+        },
         // 'call' — гудки вызова, иначе короткий сигнал сообщения
         sound: function (kind) {
-            if (!audio || audio.state !== 'running') return false;
+            if (pref === '0' || !audio || audio.state !== 'running') return false;
             if (kind === 'call') [0, 0.45, 0.9].forEach(function (t) { beep(t, 0.35, 880); beep(t, 0.35, 660); });
             else { beep(0, 0.15, 740); beep(0.18, 0.25, 990); }
             if (navigator.vibrate && kind === 'call') navigator.vibrate([400, 200, 400]);
             return true;
         },
-        needed: function () {
-            return (window.Notification && Notification.permission === 'default') || !!(Context && (!audio || audio.state !== 'running'));
-        },
-        enable: function () {
-            unlock();
-            if (window.Notification && Notification.permission === 'default') return Promise.resolve(Notification.requestPermission());
-            return Promise.resolve();
-        },
         // системное уведомление, когда окно кабинета не на виду
         show: function (title, text, tag) {
-            if (!window.Notification || Notification.permission !== 'granted') return;
+            if (pref === '0' || !window.Notification || Notification.permission !== 'granted') return;
             if (!document.hidden && document.hasFocus()) return;
             var options = { body: text, tag: tag, renotify: true };
             if (registration && registration.showNotification) return registration.showNotification(title, options).catch(function () {});
@@ -56,6 +78,7 @@
         },
         // для кнопки «Проверить»: подаёт сигнал и сообщает, что разрешено на этом устройстве
         test: function () {
+            if (pref === '0') return Promise.resolve('Уведомления выключены кнопкой вверху кабинета. Включите их и проверьте снова.');
             unlock();
             var wait = audio ? audio.resume().catch(function () {}) : Promise.resolve();
             var ask = window.Notification && Notification.permission === 'default'

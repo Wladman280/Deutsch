@@ -6,7 +6,7 @@
   <meta name="robots" content="noindex,nofollow">
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self'; connect-src https://b9a2523710f7c1f5caa443037e56b143.supa.tatcloud.ru">
   <title>Звонок</title>
-  <link rel="stylesheet" href="cabinet.css?v=3">
+  <link rel="stylesheet" href="cabinet.css?v=9">
 </head>
 <body>
   <header><a href="./">← В кабинет</a></header>
@@ -23,11 +23,11 @@
       <div id="outgoing" class="card">
         <label id="pick" hidden>Ученик <select id="student"></select></label>
         <p class="row">
-          <button type="button" id="video">Видеозвонок</button>
-          <button type="button" id="audio">Аудиозвонок</button>
+          <button type="button" id="video" class="go">🎥 Видеозвонок</button>
+          <button type="button" id="audio" class="go">📞 Аудиозвонок</button>
         </p>
       </div>
-      <button type="button" id="join" hidden>Ответить на вызов</button>
+      <button type="button" id="join" class="go big" hidden>Ответить на вызов</button>
     </div>
 
     <div id="stage" hidden>
@@ -38,14 +38,14 @@
       <p>
         <button type="button" id="mic" class="plain">Выключить микрофон</button>
         <button type="button" id="cam" class="plain">Выключить камеру</button>
-        <button type="button" id="end">Завершить</button>
+        <button type="button" id="end" class="hang big">Завершить</button>
       </p>
     </div>
     <p id="status" role="status"></p>
   </main>
   <script src="config.js?v=2"></script>
   <script src="api.js?v=4"></script>
-  <script src="notify.js?v=2"></script>
+  <script src="notify.js?v=3"></script>
   <script src="room.js?v=7"></script>
 </body>
 </html>
