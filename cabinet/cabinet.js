@@ -160,16 +160,27 @@
         if (recorder) recorder.cancel();
     }
 
-    // сначала файлы порциями, чтобы они не остались в хранилище, затем сами сообщения
-    function wipe(room) {
+    // Файл удаляется по одному: хранилище не принимает удаление пачкой (MissingContentMD5).
+    // Если файл удалить не вышло, сообщение всё равно удаляем; возвращает true, когда файл убран.
+    function removeFile(path) {
+        return storage('chat/' + path, null, 'DELETE').then(function () { return true; }, function (e) {
+            return /object not found/i.test(e.message);
+        });
+    }
+    var LEFT = 'Удалено из чата, но часть файлов осталась в хранилище.';
+    // порциями: сначала файлы, затем сами сообщения; в конце всё без файлов
+    function wipe(room, left) {
         var chat = 'messages?student_id=eq.' + room;
         return rest(chat + '&select=id,file_path&file_path=not.is.null&limit=100').then(function (rows) {
-            if (!rows.length) return rest(chat, 'DELETE');
-            var paths = rows.map(function (m) { return m.file_path; });
+            if (!rows.length) return rest(chat, 'DELETE').then(function () { return left; });
             var ids = rows.map(function (m) { return m.id; });
-            return api('/storage/v1/object/chat', 'DELETE', { prefixes: paths })
+            return rows.reduce(function (queue, m) {
+                return queue.then(function () {
+                    return removeFile(m.file_path).then(function (ok) { left = left || !ok; });
+                });
+            }, Promise.resolve())
                 .then(function () { return rest(chat + '&id=in.(' + ids.join() + ')', 'DELETE'); })
-                .then(function () { return wipe(room); });
+                .then(function () { return wipe(room, left); });
         });
     }
 
@@ -187,7 +198,7 @@
                 if (!window.confirm('Удалить всю переписку с «' + title + '» вместе с файлами? Вернуть её будет нельзя.')) return;
                 trash.disabled = true;
                 status('Удаляю…');
-                wipe(room).then(render).catch(function (e) {
+                wipe(room, false).then(function (left) { render(); if (left) setTimeout(status, 500, LEFT); }).catch(function (e) {
                     trash.disabled = false;
                     failed(/permission denied/i.test(e.message) ? new Error('выполните в базе db/chat-delete.sql') : e);
                 });
@@ -236,7 +247,14 @@
         function actions(item, foot, own) {
             var menu = el(item.node, 'div', '', 'actions');
             menu.hidden = true;
-            button(foot, '⋯', function () { menu.hidden = !menu.hidden; }, 'more').setAttribute('aria-label', 'Действия с сообщением');
+            var toggle = function () { menu.hidden = !menu.hidden; };
+            button(foot, '⋯', toggle, 'more').setAttribute('aria-label', 'Действия с сообщением');
+            // нажатие на само сообщение открывает меню; ссылки, файлы и выделение текста не мешаем
+            item.node.classList.add('tappable');
+            item.node.onclick = function (e) {
+                if (e.target.closest('a, button, audio, video, img') || String(window.getSelection())) return;
+                toggle();
+            };
             if (own && !item.message.file_path) {
                 button(menu, '✏️ Изменить', function () {
                     menu.hidden = true;
@@ -246,9 +264,10 @@
             button(menu, '🗑 Удалить', function () {
                 if (!window.confirm('Удалить это сообщение? Вернуть его будет нельзя.')) return;
                 var m = item.message;
-                var file = m.file_path ? api('/storage/v1/object/chat', 'DELETE', { prefixes: [m.file_path] }) : Promise.resolve();
-                file.then(function () { return rest('messages?id=eq.' + m.id, 'DELETE'); })
-                    .then(function () { drop(m.id); status(''); })
+                var removed = true;
+                var file = m.file_path ? removeFile(m.file_path) : Promise.resolve(true);
+                file.then(function (ok) { removed = ok; return rest('messages?id=eq.' + m.id, 'DELETE'); })
+                    .then(function () { drop(m.id); status(removed ? '' : LEFT); })
                     .catch(function (e) {
                         failed(/permission denied/i.test(e.message) ? new Error('выполните в базе db/chat-delete.sql') : e);
                     });

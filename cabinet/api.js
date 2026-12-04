@@ -51,13 +51,13 @@
         return api('/rest/v1/profiles?select=*&id=eq.' + session.user.id).then(function (rows) { return rows[0]; });
     }
     // файлы хранилища: тело отправляется как есть, ответ при скачивании приходит файлом
-    function storage(path, blob) {
+    function storage(path, blob, method) {
         var send = function () {
             var h = { apikey: CFG.KEY, Authorization: 'Bearer ' + (session && session.access_token) };
             if (blob) h['Content-Type'] = blob.type || 'application/octet-stream';
-            return fetch(CFG.URL + '/storage/v1/object/' + path, { method: blob ? 'POST' : 'GET', headers: h, body: blob })
+            return fetch(CFG.URL + '/storage/v1/object/' + path, { method: method || (blob ? 'POST' : 'GET'), headers: h, body: blob })
                 .then(function (r) {
-                    if (r.ok) return blob ? null : r.blob();
+                    if (r.ok) return blob || method ? null : r.blob();
                     return r.text().then(function (t) {
                         var data = null;
                         try { data = JSON.parse(t); } catch (e) { data = null; }

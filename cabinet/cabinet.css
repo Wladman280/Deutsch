@@ -80,3 +80,4 @@ button.more { padding: 0 8px; background: none; line-height: 1.2; }
 .actions button { padding: 6px 10px; font-size: 14px; }
 .editing { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 6px 12px; background: rgba(247,133,54,.25); }
 .editing button { padding: 6px 12px; }
+.msg.tappable { cursor: pointer; }
