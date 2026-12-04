@@ -160,6 +160,19 @@
         if (recorder) recorder.cancel();
     }
 
+    // сначала файлы порциями, чтобы они не остались в хранилище, затем сами сообщения
+    function wipe(room) {
+        var chat = 'messages?student_id=eq.' + room;
+        return rest(chat + '&select=id,file_path&file_path=not.is.null&limit=100').then(function (rows) {
+            if (!rows.length) return rest(chat, 'DELETE');
+            var paths = rows.map(function (m) { return m.file_path; });
+            var ids = rows.map(function (m) { return m.id; });
+            return api('/storage/v1/object/chat', 'DELETE', { prefixes: paths })
+                .then(function () { return rest(chat + '&id=in.(' + ids.join() + ')', 'DELETE'); })
+                .then(function () { return wipe(room); });
+        });
+    }
+
     function dialog(parent, room, title) {
         var bar = el(parent, 'div', '', 'bar');
         if (teacher()) icon(bar, '‹', 'К списку учеников', function () { chatWith = ''; render(); }, 'back');
@@ -169,6 +182,17 @@
         };
         icon(bar, '📞', 'Аудиозвонок', function () { call('audio'); });
         icon(bar, '🎥', 'Видеозвонок', function () { call('video'); });
+        if (teacher()) {
+            var trash = icon(bar, '🗑', 'Удалить переписку', function () {
+                if (!window.confirm('Удалить всю переписку с «' + title + '» вместе с файлами? Вернуть её будет нельзя.')) return;
+                trash.disabled = true;
+                status('Удаляю…');
+                wipe(room).then(render).catch(function (e) {
+                    trash.disabled = false;
+                    failed(/permission denied/i.test(e.message) ? new Error('выполните в базе db/chat-delete.sql') : e);
+                });
+            });
+        }
 
         var log = el(parent, 'div', '', 'log'), last = 0, busy = false, day = '';
         var mine = shown;
