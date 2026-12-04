@@ -73,3 +73,10 @@ button.file { text-align: left; border-radius: 10px; background: rgba(255,255,25
 .videos.audio video { display: block; width: 1px; height: 1px; opacity: 0; }
 .videos.audio::before { content: "📞"; font-size: 64px; }
 .videos.audio video#remote[controls] { width: 260px; height: 48px; opacity: 1; }
+
+.foot { display: flex; justify-content: flex-end; align-items: center; gap: 6px; }
+button.more { padding: 0 8px; background: none; line-height: 1.2; }
+.actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 6px; margin-top: 4px; }
+.actions button { padding: 6px 10px; font-size: 14px; }
+.editing { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 6px 12px; background: rgba(247,133,54,.25); }
+.editing button { padding: 6px 12px; }

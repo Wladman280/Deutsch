@@ -196,7 +196,81 @@
 
         var log = el(parent, 'div', '', 'log'), last = 0, busy = false, day = '';
         var mine = shown;
+        var shownMessages = {}, ticks = 0, editing = null;
         var bottom = function () { log.scrollTop = log.scrollHeight; };
+        // текст и время: перерисовываются, когда сообщение изменили
+        function content(item) {
+            var m = item.message;
+            if (!m.file_path) {
+                item.body.textContent = '';
+                rich(item.body, m.body);
+            }
+            item.time.textContent = (m.edited_at ? 'изменено · ' : '') +
+                new Date(m.created_at).toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' });
+        }
+        // убрать сообщение с экрана вместе с датой, под которой ничего не осталось
+        function drop(id) {
+            if (!shownMessages[id]) return;
+            shownMessages[id].node.remove();
+            delete shownMessages[id];
+            if (editing && editing.id === +id) stopEditing();
+            Array.from(log.querySelectorAll('.day')).forEach(function (d) {
+                if (d.nextElementSibling && d.nextElementSibling.classList.contains('msg')) return;
+                if (d.textContent === day) day = '';
+                d.remove();
+            });
+        }
+        function add(m) {
+            var own = m.sender_id === me.id;
+            var date = new Date(m.created_at).toLocaleDateString('ru-RU', { day: 'numeric', month: 'long' });
+            if (date !== day) el(log, 'div', day = date, 'day');
+            var b = el(log, 'div', '', 'msg' + (own ? ' mine' : ''));
+            if (!own && teacher() && m.sender_id !== room) el(b, 'small', 'Другой учитель');
+            var item = shownMessages[m.id] = { node: b, message: m, body: el(b, 'div') };
+            if (m.file_path) attachment(item.body, m, bottom);
+            var foot = el(b, 'div', '', 'foot');
+            item.time = el(foot, 'time');
+            if (teacher()) actions(item, foot, own);
+            content(item);
+        }
+        function actions(item, foot, own) {
+            var menu = el(item.node, 'div', '', 'actions');
+            menu.hidden = true;
+            button(foot, '⋯', function () { menu.hidden = !menu.hidden; }, 'more').setAttribute('aria-label', 'Действия с сообщением');
+            if (own && !item.message.file_path) {
+                button(menu, '✏️ Изменить', function () {
+                    menu.hidden = true;
+                    startEditing(item.message);
+                }, 'plain');
+            }
+            button(menu, '🗑 Удалить', function () {
+                if (!window.confirm('Удалить это сообщение? Вернуть его будет нельзя.')) return;
+                var m = item.message;
+                var file = m.file_path ? api('/storage/v1/object/chat', 'DELETE', { prefixes: [m.file_path] }) : Promise.resolve();
+                file.then(function () { return rest('messages?id=eq.' + m.id, 'DELETE'); })
+                    .then(function () { drop(m.id); status(''); })
+                    .catch(function (e) {
+                        failed(/permission denied/i.test(e.message) ? new Error('выполните в базе db/chat-delete.sql') : e);
+                    });
+            }, 'plain');
+        }
+        // изменения и удаления, сделанные на другом устройстве
+        function sync() {
+            return rest('messages?select=*&student_id=eq.' + room + '&order=id.desc&limit=100').then(function (rows) {
+                if (mine !== shown) return;
+                var fresh = {}, oldest = rows.length < 100 ? 0 : rows[rows.length - 1].id;
+                rows.forEach(function (m) { fresh[m.id] = m; });
+                Object.keys(shownMessages).forEach(function (id) {
+                    var item = shownMessages[id], m = fresh[id];
+                    if (!m) {
+                        if (+id >= oldest && +id <= last) drop(id);
+                    } else if (m.body !== item.message.body || m.edited_at !== item.message.edited_at) {
+                        item.message = Object.assign(item.message, m);
+                        content(item);
+                    }
+                });
+            });
+        }
         var load = function () {
             if (busy || mine !== shown) return Promise.resolve();
             busy = true;
@@ -206,14 +280,7 @@
                 if (!last) rows.reverse();
                 var stick = !last || log.scrollHeight - log.scrollTop - log.clientHeight < 80;
                 rows.forEach(function (m) {
-                    var own = m.sender_id === me.id, when = new Date(m.created_at);
-                    var date = when.toLocaleDateString('ru-RU', { day: 'numeric', month: 'long' });
-                    if (date !== day) el(log, 'div', day = date, 'day');
-                    var b = el(log, 'div', '', 'msg' + (own ? ' mine' : ''));
-                    if (!own && teacher() && m.sender_id !== room) el(b, 'small', 'Другой учитель');
-                    if (m.file_path) attachment(b, m, bottom);
-                    else rich(b, m.body);
-                    el(b, 'time', when.toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' }));
+                    add(m);
                     last = m.id;
                 });
                 if (rows.length && stick) bottom();
@@ -221,6 +288,10 @@
         };
         var sent = function () { return load().then(bottom); };
 
+        var note = el(parent, 'div', '', 'editing');
+        note.hidden = true;
+        el(note, 'span', '✏️ Изменение сообщения');
+        button(note, 'Отмена', function () { stopEditing(); }, 'plain');
         var composer = el(parent, 'form', '', 'composer');
         var picked = el(composer, 'input');
         picked.type = 'file';
@@ -304,6 +375,24 @@
             text.style.height = Math.min(text.scrollHeight + 2, 140) + 'px';
         };
         text.oninput = grow;
+        var draft = '';
+        function startEditing(m) {
+            dropRecording();
+            if (!editing) draft = text.value;
+            editing = m;
+            note.hidden = false;
+            clip.hidden = mic.hidden = true;
+            text.value = m.body;
+            grow();
+            text.focus();
+        }
+        function stopEditing() {
+            editing = null;
+            note.hidden = true;
+            clip.hidden = mic.hidden = false;
+            text.value = draft;
+            grow();
+        }
         // на компьютере Enter отправляет, Shift+Enter переносит строку
         text.onkeydown = function (e) {
             if (e.key === 'Enter' && !e.shiftKey && !e.isComposing && window.matchMedia('(pointer: fine)').matches) {
@@ -317,14 +406,29 @@
             if (!body || send.disabled) return;
             send.disabled = true;
             status('');
-            rest('messages', 'POST', { student_id: room, body: body }).then(function () {
-                text.value = '';
-                grow();
-                return sent();
-            }).catch(failed).then(function () { send.disabled = false; });
+            var target = editing;
+            var done = target
+                ? rest('messages?id=eq.' + target.id, 'PATCH', { body: body, edited_at: new Date().toISOString() },
+                    { Prefer: 'return=representation' }).then(function (rows) {
+                    if (!rows.length) throw new Error('сообщение уже удалено или его нельзя изменить');
+                    var item = shownMessages[target.id];
+                    if (item) { item.message = rows[0]; content(item); }
+                    stopEditing();
+                })
+                : rest('messages', 'POST', { student_id: room, body: body }).then(function () {
+                    text.value = '';
+                    grow();
+                    return sent();
+                });
+            done.catch(function (e) {
+                failed(/permission denied|edited_at/i.test(e.message) ? new Error('выполните в базе db/chat-edit.sql') : e);
+            }).then(function () { send.disabled = false; });
         };
         load();
-        chatTimer = setInterval(function () { if (!document.hidden) load(); }, 4000);
+        chatTimer = setInterval(function () {
+            if (document.hidden) return;
+            load().then(function () { if (++ticks % 3 === 0) return sync(); }).catch(failed);
+        }, 4000);
     }
 
     pages.chat = function (box) {
