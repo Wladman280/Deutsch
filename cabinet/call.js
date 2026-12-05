@@ -1,4 +1,4 @@
-// Видео- и аудиозвонок учитель ↔ ученик внутри кабинета: свёрнутый звонок плавает поверх кабинета, можно писать в чат.
+// Видео- и аудиозвонок учитель ↔ ученик внутри кабинета: в чате экран собеседника плавает поверх кабинета.
 // Коды соединения передаются через таблицу calls, видео идёт напрямую или через TURN-сервер (WebRTC).
 (function () {
     "use strict";
@@ -91,13 +91,14 @@
         $('netbtn').hidden = $('netinfo').hidden = true;
         $('netinfo').textContent = '';
         $('mic').textContent = 'Выключить микрофон';
-        $('mic').classList.remove('muted');
         $('cam').textContent = 'Выключить камеру';
         $('cam').hidden = !video;
         $('flip').hidden = true;
         facing = 'user';
         $('local').classList.add('mirror');
         document.querySelector('.videos').classList.toggle('audio', !video);
+        $('callview').classList.toggle('voice', !video);
+        $('callview').classList.remove('live');
         status('Разрешите доступ к ' + (video ? 'камере и микрофону…' : 'микрофону…'));
         // пароль ретранслятора (TURN) выдаёт база; без него пробуем соединиться напрямую
         var relay = api('/rest/v1/rpc/turn_credentials', 'POST', {}).catch(function () { return null; });
@@ -125,6 +126,7 @@
             pc.onconnectionstatechange = function () {
                 if (mine !== attempt) return;
                 var state = this.connectionState;
+                $('callview').classList.toggle('live', state === 'connected' && video);
                 if (state === 'connected') { clearTimeout(watchdog); status('Соединено.'); measure(this, mine); }
                 else if (state === 'failed') status(why());
                 else if (state === 'disconnected') status('Связь прервалась или собеседник вышел.');
@@ -441,7 +443,6 @@
         if (!stream) return;
         stream.getTracks().filter(function (t) { return t.kind === kind; }).forEach(function (t) {
             t.enabled = !t.enabled;
-            button.classList.toggle('muted', !t.enabled);
             button.textContent = (t.enabled ? 'Выключить ' : 'Включить ') + word;
         });
     }
@@ -474,7 +475,7 @@
     ['pointerup', 'pointercancel'].forEach(function (type) {
         $('callview').addEventListener(type, function () { drag = null; });
     });
-    // касание свёрнутого окна не должно убирать клавиатуру, пока пишут сообщение
+    // касание плавающего экрана не должно убирать клавиатуру, пока пишут сообщение
     $('callview').addEventListener('mousedown', function (e) {
         if (this.classList.contains('mini')) e.preventDefault();
     });
