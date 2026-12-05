@@ -162,6 +162,7 @@
     var refresh = null;     // сверить открытый чат с базой
     var recorder = null;    // идущая запись голосового сообщения
     var MAX_FILE = 20 * 1024 * 1024;
+    var chatDrafts = {};    // id ученика → набранный текст
     var SETUP = 'Файлы пока не настроены: выполните в базе db/chat.sql.';
 
     function wide() { return window.matchMedia('(min-width: 720px)').matches; }
@@ -262,11 +263,9 @@
         var heading = el(bar, 'div', '', 'title');
         el(heading, 'strong', title);
         presence(heading, teacher() ? room : 'teacher');
-        var call = function (type) {
-            location.href = 'room.html?v=8&start=' + type + (teacher() ? '&student=' + room : '');
-        };
-        icon(bar, '', 'Аудиозвонок', function () { call('audio'); }, 'go phone');
-        icon(bar, '', 'Видеозвонок', function () { call('video'); }, 'go camera');
+        var call = function (video) { startCall(video, room, title); };
+        icon(bar, '', 'Аудиозвонок', function () { call(false); }, 'go phone');
+        icon(bar, '', 'Видеозвонок', function () { call(true); }, 'go camera');
         if (teacher()) {
             var trash = icon(bar, '🗑', 'Удалить переписку', function () {
                 if (!window.confirm('Удалить всю переписку с «' + title + '» вместе с файлами? Вернуть её будет нельзя.')) return;
@@ -434,12 +433,14 @@
 
         function record() {
             if (recorder) return recorder.send();
+            // вторая запись с микрофона на телефоне может заглушить разговор
+            if (calls.active()) return status('Во время звонка голосовые не записываются: напишите текстом.');
             if (!window.MediaRecorder || !navigator.mediaDevices) return status('Этот браузер не умеет записывать голосовые.');
             mic.disabled = true;
             navigator.mediaDevices.getUserMedia({ audio: true }).then(function (stream) {
                 var release = function () { stream.getTracks().forEach(function (t) { t.stop(); }); };
                 mic.disabled = false;
-                if (mine !== shown) return release();
+                if (mine !== shown || calls.active()) return release();
                 var type = ['audio/mp4', 'audio/webm', 'audio/ogg'].filter(function (t) { return MediaRecorder.isTypeSupported(t); })[0];
                 var media = new MediaRecorder(stream, type ? { mimeType: type } : {});
                 var parts = [], keepIt = false;
@@ -476,7 +477,12 @@
             text.style.height = 'auto';
             text.style.height = Math.min(text.scrollHeight + 2, 140) + 'px';
         };
-        text.oninput = grow;
+        // недописанное не пропадает при переходе между чатами и после звонка
+        text.value = chatDrafts[room] || '';
+        text.oninput = function () {
+            if (!editing) chatDrafts[room] = text.value;
+            grow();
+        };
         var draft = '';
         function startEditing(m) {
             dropRecording();
@@ -519,6 +525,7 @@
                 })
                 : rest('messages', 'POST', { student_id: room, body: body }).then(function () {
                     text.value = '';
+                    delete chatDrafts[room];
                     grow();
                     return sent();
                 });
@@ -526,6 +533,7 @@
                 failed(/permission denied|edited_at/i.test(e.message) ? new Error('выполните в базе db/chat-edit.sql') : e);
             }).then(function () { send.disabled = false; });
         };
+        if (text.value) setTimeout(grow);
         load();
         refresh = function () { load().then(sync).catch(failed); };
         chatTimer = setInterval(function () {
@@ -866,6 +874,67 @@
         return Promise.resolve();
     };
 
+    // ---------- трафик звонков ----------
+    var trafficMonth = 0; // 0 этот месяц, 1 прошлый и так далее
+    function volume(n) {
+        return n >= 1073741824 ? (n / 1073741824).toFixed(2).replace('.', ',') + ' ГБ'
+            : (n / 1048576).toFixed(1).replace('.', ',') + ' МБ';
+    }
+    function duration(s) {
+        if (s < 60) return s + ' с';
+        var h = Math.floor(s / 3600), m = Math.round(s % 3600 / 60);
+        return (h ? h + ' ч ' : '') + m + ' мин';
+    }
+    function totals(parent, title, rows) {
+        var sum = function (list, f) { return list.reduce(function (n, r) { return n + f(r); }, 0); };
+        var size = function (r) { return Number(r.bytes_sent) + Number(r.bytes_received); };
+        var relayed = rows.filter(function (r) { return r.route === 'relay'; });
+        var c = el(parent, 'div', '', 'card');
+        el(c, 'h3', title);
+        el(c, 'p', 'Звонков: ' + rows.length + ' · ' + duration(sum(rows, function (r) { return r.seconds; })));
+        el(c, 'p', 'Трафик: ' + volume(sum(rows, size)) + ', из него через сервер: ' + volume(sum(relayed, size)));
+    }
+    pages.traffic = function (box) {
+        var now = new Date(), mine = shown;
+        var from = new Date(now.getFullYear(), now.getMonth() - trafficMonth, 1);
+        var to = new Date(now.getFullYear(), now.getMonth() - trafficMonth + 1, 1);
+        var pick = el(el(box, 'label', 'Месяц'), 'select');
+        for (var i = 0; i < 6; i++) {
+            pick.add(new Option(new Date(now.getFullYear(), now.getMonth() - i, 1)
+                .toLocaleDateString('ru-RU', { month: 'long', year: 'numeric' }), i));
+        }
+        pick.value = trafficMonth;
+        pick.onchange = function () { trafficMonth = +pick.value; render(); };
+        var query = 'call_log?select=*&started_at=gte.' + from.toISOString() + '&started_at=lt.' + to.toISOString() +
+            '&order=started_at.desc&limit=1000';
+        return Promise.all([rest(query), people()]).then(function (got) {
+            if (mine !== shown) return;
+            var rows = got[0], who = names(got[1]);
+            who[me.id] = me.name;
+            if (!trafficMonth) {
+                totals(box, 'Сегодня', rows.filter(function (r) { return new Date(r.started_at).toDateString() === now.toDateString(); }));
+            }
+            totals(box, 'За месяц', rows);
+            el(box, 'p', 'Объём измеряется на устройстве ' + (me.role === 'admin' ? 'админа или учителя' : 'учителя') +
+                ' (отправлено + получено). Если звонок шёл через сервер, счётчик хостинга покажет примерно вдвое больше.');
+            if (rows.length === 1000) el(box, 'p', 'Показаны только последние 1000 звонков месяца.', 'warn');
+            if (!rows.length) return el(box, 'p', 'Звонков пока нет.');
+            rows.forEach(function (r) {
+                var c = el(box, 'div', '', 'card');
+                el(c, 'h3', new Date(r.started_at).toLocaleString('ru-RU', { day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' }));
+                var staff = who[r.staff_id] || '—', student = who[r.student_id] || '—';
+                el(c, 'p', r.outgoing ? staff + ' → ' + student : student + ' → ' + staff);
+                el(c, 'p', (r.video ? 'Видео' : 'Аудио') + ' · ' + duration(r.seconds) + ' · ' +
+                    (r.route === 'relay' ? 'через сервер' : 'напрямую') + (r.protocol ? ' (' + r.protocol.toUpperCase() + ')' : ''));
+                el(c, 'p', volume(Number(r.bytes_sent) + Number(r.bytes_received)) + ': отправлено ' +
+                    volume(Number(r.bytes_sent)) + ', получено ' + volume(Number(r.bytes_received)));
+            });
+        }).catch(function (e) {
+            if (!/call_log|schema cache/i.test(e.message)) throw e;
+            el(box, 'p', 'Журнал звонков ещё не настроен: выполните в базе db/traffic.sql.', 'warn');
+        });
+    };
+
     pages.profile = function (box) {
         var c = el(box, 'div', '', 'card');
         var head = el(c, 'div', '', 'head');
@@ -909,7 +978,7 @@
     // ---------- оболочка ----------
     function menu() {
         return teacher()
-            ? [['chat', 'Чат'], ['people', 'Ученики'], ['register', 'Регистрация'], ['tasks', 'Задания'], ['materials', 'Материалы'], ['profile', 'Профиль']]
+            ? [['chat', 'Чат'], ['people', 'Ученики'], ['register', 'Регистрация'], ['tasks', 'Задания'], ['materials', 'Материалы'], ['traffic', 'Трафик'], ['profile', 'Профиль']]
             : [['chat', 'Чат'], ['tasks', 'Задания'], ['materials', 'Материалы'], ['profile', 'Профиль']];
     }
     function open(name) {
@@ -1006,15 +1075,21 @@
     function ring() {
         var fresh = '&created_at=gt.' + new Date(Date.now() - 5 * 60000).toISOString();
         return rest('calls?select=*&answer=is.null' + (teacher() ? '&from_student=is.true' + fresh : '&student_id=eq.' + me.id)).then(function (rows) {
-            call = rows.filter(function (c) { return teacher() || !c.from_student; })[0] || null;
+            var busy = calls.active();
+            call = rows.filter(function (c) {
+                return (teacher() || !c.from_student) && !(busy && c.call_id === busy.callId);
+            })[0] || null;
             $('ring').hidden = !call;
-            if (!call) { rung = ''; return; }
-            $('answer').href = 'room.html?v=8&answer=' + call.call_id;
+            if (!call) { rung = ''; calls.waiting(''); return; }
+            $('answer').textContent = busy ? 'Завершить текущий и ответить' : 'Ответить';
             var found = call;
             var name = !teacher() ? Promise.resolve(null) : rest('profiles?select=name&id=eq.' + found.student_id);
             return name.then(function (p) {
                 var text = teacher() ? 'Звонит ' + ((p && p[0] && p[0].name) || 'ученик') : 'Учитель звонит';
                 $('caller').textContent = text;
+                found.name = teacher() ? (p && p[0] && p[0].name) || 'Ученик' : 'Учитель';
+                // во время разговора без гудков, чтобы не мешать собеседнику
+                if (calls.active()) return calls.waiting(text);
                 notify.sound('call');
                 if (rung !== found.call_id) {
                     rung = found.call_id;
@@ -1028,6 +1103,44 @@
         var done = teacher() ? rest('calls?call_id=eq.' + call.call_id, 'DELETE') : rpc('student_end_call', { p_call_id: call.call_id });
         done.then(function () { call = null; $('ring').hidden = true; }).catch(failed);
     }
+
+    // ---------- свой звонок ----------
+    function canCall() {
+        if (calls.supported()) return true;
+        status('Этот браузер не поддерживает звонок. Обновите его или используйте Телемост.');
+        return false;
+    }
+    function startCall(video, room, name) {
+        var busy = calls.active();
+        if (busy) {
+            if (busy.student === room) return calls.expand();
+            return status('Сначала завершите текущий звонок.');
+        }
+        if (!canCall()) return;
+        dropRecording();
+        status('');
+        calls.start(video, room, name);
+    }
+    function answerCall() {
+        var found = call;
+        if (!found || !found.name || !canCall()) return;
+        dropRecording();
+        calls.drop();
+        $('ring').hidden = true;
+        calls.answer(found, found.name);
+    }
+    // в чат с тем, с кем идёт или только что был разговор
+    function toChat(student) {
+        if (student && teacher()) chatWith = student;
+        open('chat');
+    }
+    var callEvents = {
+        minimized: toChat,
+        ended: function (student, text) {
+            toChat(student);
+            status(text);
+        }
+    };
 
     // новые строки таблицы с прошлой проверки; первый раз только запоминаем, где остановились
     function news(table, fields) {
@@ -1049,7 +1162,7 @@
             var last = mine[mine.length - 1];
             var from = !teacher() ? Promise.resolve(null) : rest('profiles?select=name&id=eq.' + last.student_id);
             return from.then(function (p) {
-                notify.sound('message');
+                if (!calls.active()) notify.sound('message');
                 notify.show(teacher() ? (p && p[0] && p[0].name) || 'Ученик' : 'Учитель', last.body.slice(0, 120), 'message');
                 paint();
             });
@@ -1071,7 +1184,7 @@
         return Promise.all([['tasks', 'Новое задание'], ['lessons', 'Новый материал']].map(function (kind) {
             return news(kind[0], 'id,title').then(function (rows) {
                 if (!rows.length) return;
-                notify.sound('message');
+                if (!calls.active()) notify.sound('message');
                 notify.show(kind[1], rows[rows.length - 1].title, kind[0]);
                 status(kind[1] + ': ' + rows[rows.length - 1].title);
             });
@@ -1115,6 +1228,7 @@
         }
         $('password').value = '';
         $('login').hidden = true;
+        calls.init(me, callEvents);
         $('app').hidden = $('exit').hidden = false;
         $('who').textContent = 'Здравствуйте, ' + me.name + '!';
         var wanted = location.hash.slice(1);
@@ -1133,8 +1247,10 @@
         });
     };
     $('exit').onclick = function () {
-        rpc('ping', { p_online: false }).catch(function () {}).then(account.logout);
+        if (calls.active() && !window.confirm('Выйти из кабинета? Звонок будет завершён.')) return;
+        calls.drop().then(function () { return rpc('ping', { p_online: false }); }).catch(function () {}).then(account.logout);
     };
+    $('answer').onclick = answerCall;
     $('bell').onclick = function () {
         notify.toggle().then(function (now) {
             bell();

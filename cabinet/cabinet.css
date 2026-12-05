@@ -14,9 +14,6 @@ nav button[aria-current] { background: #f78536; }
 input, textarea, select { display: block; width: 100%; margin: 4px 0 10px; padding: 10px; font: inherit; border: 0; border-radius: 8px; }
 [hidden] { display: none !important; }
 .link { color: #ffb27a; }
-.videos { display: grid; gap: 10px; }
-video { width: 100%; background: #000; border-radius: 12px; }
-video#local { width: 40%; justify-self: end; }
 h2 { overflow-wrap: anywhere; }
 a.button { display: inline-block; padding: 10px 16px; color: #fff; background: #f78536; border-radius: 22px; text-decoration: none; }
 .narrow { max-width: 420px; margin: 24px auto; }
@@ -24,6 +21,7 @@ a.button { display: inline-block; padding: 10px 16px; color: #fff; background: #
 .card .row { margin-top: 10px; white-space: normal; }
 .card.off { opacity: .6; }
 .ring { border: 2px solid #f78536; }
+.ring button { margin: 6px 6px 0 0; }
 .warn { padding: 10px; background: #fff3cd; color: #4a3b00; border-radius: 8px; }
 input, textarea, select { color: #111; background: #fff; }
 main nav { padding-left: 0; padding-right: 0; }
@@ -67,12 +65,6 @@ button.file { text-align: left; border-radius: 10px; background: rgba(255,255,25
   .contacts, .chat.opened .contacts { display: block; flex: none; width: 260px; }
   button.back { display: none; }
 }
-
-/* ---------- звонок ---------- */
-.videos.audio { min-height: 120px; place-content: center; text-align: center; }
-.videos.audio video { display: block; width: 1px; height: 1px; opacity: 0; }
-.videos.audio::before { content: "📞"; font-size: 64px; }
-.videos.audio video#remote[controls] { width: 260px; height: 48px; opacity: 1; }
 
 .foot { display: flex; justify-content: flex-end; align-items: center; gap: 6px; }
 button.more { padding: 0 8px; background: none; line-height: 1.2; }
@@ -133,132 +125,6 @@ header button#bell.on { background: #16a34a; }
 }
 .student-details span { white-space: nowrap; }
 
-/* ---------- полноэкранный экран звонка ---------- */
-body.calling {
-  width: 100%;
-  height: 100vh;
-  height: 100dvh;
-  overflow: hidden;
-  display: block;
-  background: #080d11;
-}
-body.calling > header { display: none; }
-body.calling > main {
-  width: 100%;
-  max-width: none;
-  height: 100%;
-  min-height: 0;
-  margin: 0;
-  padding: 0;
-  display: flex;
-  flex-direction: column;
-}
-body.calling > main > h2,
-body.calling #login,
-body.calling #lobby { display: none !important; }
-body.calling #stage.call-stage {
-  position: relative;
-  flex: 1;
-  min-height: 0;
-  width: 100%;
-  display: flex;
-  flex-direction: column;
-  margin: 0;
-  padding: 0;
-  background: #080d11;
-}
-body.calling .videos {
-  position: relative;
-  flex: 1;
-  min-height: 0;
-  width: 100%;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  overflow: hidden;
-  background: #080d11;
-}
-body.calling .videos video#remote {
-  display: block;
-  width: 100%;
-  height: 100%;
-  max-height: 100%;
-  object-fit: contain;
-  border-radius: 0;
-}
-body.calling .videos video#local {
-  position: absolute;
-  z-index: 2;
-  right: 14px;
-  bottom: 14px;
-  width: clamp(104px, 23vw, 190px);
-  height: auto;
-  aspect-ratio: 3 / 4;
-  object-fit: cover;
-  border: 1px solid rgba(255,255,255,.55);
-  border-radius: 12px;
-  background: #202a30;
-  box-shadow: 0 4px 18px rgba(0,0,0,.4);
-}
-body.calling .videos.audio {
-  min-height: 0;
-}
-body.calling .videos.audio::before {
-  font-size: clamp(64px, 15vw, 112px);
-}
-body.calling .videos.audio video#remote,
-body.calling .videos.audio video#local {
-  display: none;
-}
-body.calling .call-controls {
-  position: relative;
-  z-index: 3;
-  flex: none;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: clamp(8px, 2vw, 18px);
-  width: 100%;
-  padding: 12px 14px calc(12px + env(safe-area-inset-bottom));
-  background: rgba(15,22,27,.96);
-}
-body.calling .call-controls .call-control {
-  flex: 1 1 0;
-  min-width: 0;
-  max-width: 190px;
-  min-height: 48px;
-  padding: 9px 10px;
-  border-radius: 12px;
-  font-size: clamp(12px, 2.8vw, 15px);
-  line-height: 1.2;
-  font-weight: 700;
-  white-space: normal;
-  overflow-wrap: anywhere;
-  background: #34434c;
-  box-shadow: none;
-}
-body.calling .call-controls .call-control.hang {
-  background: #d92d4b;
-}
-body.calling #status {
-  position: absolute;
-  z-index: 4;
-  left: 12px;
-  right: 12px;
-  top: 10px;
-  margin: 0;
-  padding: 6px 10px;
-  text-align: center;
-  font-size: 13px;
-  color: #fff;
-  background: rgba(0,0,0,.48);
-  border-radius: 8px;
-  pointer-events: none;
-}
-@media (max-width: 380px) {
-  body.calling .call-controls { gap: 6px; padding-left: 8px; padding-right: 8px; }
-  body.calling .call-controls .call-control { min-height: 44px; padding: 8px 5px; font-size: 12px; }
-}
 
 
 /* ---------- компактный список учеников с раскрытием управления ---------- */
@@ -306,7 +172,43 @@ body.calling #status {
 .attach audio { max-width: 100%; }
 .attach small { opacity: .7; }
 video#local.mirror { transform: scaleX(-1); }
+
+/* ---------- звонок: на весь экран ---------- */
+body.call-full { overflow: hidden; }
+#callview { position: fixed; inset: 0; z-index: 50; display: flex; flex-direction: column; background: #080d11; }
+.call-top { display: flex; align-items: center; gap: 10px; padding: calc(8px + env(safe-area-inset-top)) 12px 8px; background: rgba(15,22,27,.96); }
+.call-top button { flex: none; padding: 8px 14px; background: #34434c; }
+.call-info { flex: 1; min-width: 0; display: flex; flex-direction: column; line-height: 1.25; }
+.call-info strong { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.call-info small { font-size: 13px; }
+.call-info small:empty { display: none; }
+#callnet { display: none; }
+#callwaiting { color: #ffb27a; }
+#netinfo { position: absolute; z-index: 4; right: 12px; top: calc(64px + env(safe-area-inset-top)); max-width: calc(100% - 24px); margin: 0; padding: 10px 12px; font: 13px/1.5 Roboto, system-ui, sans-serif; white-space: pre-wrap; background: rgba(0,0,0,.8); border-radius: 10px; }
+.videos { position: relative; flex: 1; min-height: 0; width: 100%; display: flex; align-items: center; justify-content: center; overflow: hidden; }
+video#remote { display: block; width: 100%; height: 100%; object-fit: contain; background: #000; }
+video#local { position: absolute; z-index: 2; right: 14px; bottom: 14px; width: clamp(104px, 23vw, 190px); height: auto; aspect-ratio: 3 / 4; object-fit: cover; border: 1px solid rgba(255,255,255,.55); border-radius: 12px; background: #202a30; box-shadow: 0 4px 18px rgba(0,0,0,.4); }
+video#local.mirror { transform: scaleX(-1); }
+.videos.audio::before { content: "📞"; font-size: clamp(64px, 15vw, 112px); }
+.videos.audio video { position: absolute; width: 1px; height: 1px; opacity: 0; border: 0; }
+.videos.audio video#local { display: none; }
+.videos.audio video#remote[controls] { bottom: 14px; width: 260px; height: 48px; opacity: 1; }
+.call-controls { flex: none; display: flex; align-items: center; justify-content: center; gap: clamp(8px, 2vw, 18px); width: 100%; padding: 12px 14px calc(12px + env(safe-area-inset-bottom)); background: rgba(15,22,27,.96); }
+.call-controls .call-control { flex: 1 1 0; min-width: 0; max-width: 190px; min-height: 48px; padding: 9px 10px; border-radius: 12px; font-size: clamp(12px, 2.8vw, 15px); line-height: 1.2; font-weight: 700; overflow-wrap: anywhere; background: #34434c; box-shadow: none; }
+.call-controls .call-control.hang { background: #d92d4b; }
 @media (max-width: 520px) {
-  body.calling .call-controls { flex-wrap: wrap; }
-  body.calling .call-controls .call-control { flex: 1 1 40%; }
+  .call-controls { flex-wrap: wrap; }
+  .call-controls .call-control { flex: 1 1 40%; }
 }
+
+/* ---------- звонок свёрнут: полоска над кабинетом ---------- */
+#callview.mini { position: sticky; top: 0; flex: none; flex-direction: row; align-items: center; gap: 8px; padding: calc(6px + env(safe-area-inset-top)) 8px 6px; background: #14532d; cursor: pointer; }
+.mini .call-top { order: 2; flex: 1; min-width: 0; padding: 0; background: none; }
+.mini #callback, .mini #netbtn, .mini #netinfo, .mini #cam, .mini #flip, .mini video#local { display: none !important; }
+.mini #callnet:not(:empty) { display: block; }
+.mini .videos { order: 1; flex: none; width: 48px; height: 60px; border-radius: 8px; background: #000; }
+.mini video#remote { object-fit: cover; }
+.mini .videos.audio::before { font-size: 24px; }
+.mini .videos.audio video#remote[controls] { bottom: 0; width: 48px; height: 32px; }
+.mini .call-controls { order: 3; flex: none; flex-wrap: nowrap; width: auto; gap: 6px; padding: 0; background: none; }
+.mini .call-controls .call-control { flex: none; width: 84px; min-height: 44px; padding: 4px; font-size: 11px; }

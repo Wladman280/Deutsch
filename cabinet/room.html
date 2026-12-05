@@ -2,52 +2,9 @@
 <html lang="ru">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta http-equiv="refresh" content="0; url=./">
   <meta name="robots" content="noindex,nofollow">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self'; connect-src https://b9a2523710f7c1f5caa443037e56b143.supa.tatcloud.ru">
-  <title>Звонок</title>
-  <link rel="stylesheet" href="cabinet.css?v=13">
+  <title>Личный кабинет</title>
 </head>
-<body>
-  <header><a href="./">← В кабинет</a></header>
-  <main>
-    <h2 id="title">Звонок</h2>
-    <form id="login" class="card" hidden>
-      <label>Логин <input id="name" autocomplete="username" autocapitalize="none" required></label>
-      <label>Пароль <input id="password" type="password" autocomplete="current-password" required></label>
-      <button>Войти</button>
-      <p>Логин и пароль выдаёт преподаватель. Если забыли пароль, обратитесь к нему.</p>
-    </form>
-
-    <div id="lobby" hidden>
-      <p id="who"></p>
-      <div id="outgoing" class="card">
-        <label id="pick" hidden>Ученик <select id="student"></select></label>
-        <p class="row">
-          <button type="button" id="video" class="go">🎥 Видеозвонок</button>
-          <button type="button" id="audio" class="go">📞 Аудиозвонок</button>
-        </p>
-      </div>
-      <button type="button" id="join" class="go big" hidden>Ответить на вызов</button>
-    </div>
-
-    <div id="stage" class="call-stage" hidden>
-      <div class="videos">
-        <video id="remote" autoplay playsinline></video>
-        <video id="local" autoplay playsinline muted></video>
-      </div>
-      <div class="call-controls">
-        <button type="button" id="mic" class="call-control">Выключить микрофон</button>
-        <button type="button" id="cam" class="call-control">Выключить камеру</button>
-        <button type="button" id="flip" class="call-control" hidden>🔄 Перевернуть камеру</button>
-        <button type="button" id="end" class="call-control hang">Завершить</button>
-      </div>
-    </div>
-    <p id="status" role="status"></p>
-  </main>
-  <script src="config.js?v=2"></script>
-  <script src="api.js?v=5"></script>
-  <script src="notify.js?v=3"></script>
-  <script src="room.js?v=10"></script>
-</body>
+<body><a href="./">Звонки теперь внутри кабинета. Открыть кабинет</a></body>
 </html>

@@ -1,109 +1,21 @@
-// Видео- и аудиозвонок учитель ↔ ученик, звонить может любая сторона. Коды соединения передаются через таблицу calls,
-// видео идёт напрямую или через TURN-сервер (WebRTC).
+// Видео- и аудиозвонок учитель ↔ ученик внутри кабинета: окно звонка можно свернуть и писать в чат.
+// Коды соединения передаются через таблицу calls, видео идёт напрямую или через TURN-сервер (WebRTC).
 (function () {
     "use strict";
-    var CFG = window.CABINET;
     var ICE = [{ urls: ['stun:191.44.62.231:3478', 'stun:stun.l.google.com:19302'] }];
-    var me = null, incoming = null;
+    var me = null, hooks = {};
     var pc = null, stream = null, timer = null;
     var attempt = 0; // растёт при каждом новом или завершённом звонке
     var facing = 'user'; // 'user' передняя камера, 'environment' задняя
-    var current = null; // идущий вызов: { callId, student }
+    var current = null; // идущий вызов: { callId, student, name, video, outgoing }
     var relayState = ''; // '' ретранслятор отвечает, иначе причина, почему нет
     var watchdog = null;
-    var params = new URLSearchParams(location.search);
-    var auto = { start: params.get('start'), answer: params.get('answer') };
+    var meter = null, stats = null; // замер трафика идущего звонка
+    // ?relay=1: проверка, что звонок идёт через TURN (читаем сразу, потом адрес меняется)
+    var forceRelay = new URLSearchParams(location.search).get('relay') === '1';
     var $ = function (id) { return document.getElementById(id); };
-    function status(text) { $('status').textContent = text; }
-
-    // --- вход ---
-    function enter(profile) {
-        me = profile;
-        if (!me || !me.active) {
-            $('login').hidden = false;
-            return status('Доступ ещё не включён. Напишите учителю.');
-        }
-        $('password').value = '';
-        $('login').hidden = true;
-        // во время звонка остаёмся «в сети»
-        var ping = function () {
-            api('/rest/v1/rpc/ping', 'POST', {}).catch(function () {});
-            account.restore().then(function (profile) {
-                if (!profile) { account.forget(); location.reload(); }
-            }).catch(function () {});
-        };
-        ping();
-        notify.every(30000, ping);
-        $('who').textContent = 'Вы вошли: ' + me.name;
-        lobby();
-    }
-    $('login').onsubmit = function (e) {
-        e.preventDefault();
-        status('Вхожу…');
-        account.login($('name').value, $('password').value).then(enter).catch(function (err) {
-            status(err.status === 400 ? 'Неверный ник или пароль.' : 'Нет связи с базой. Попробуйте ещё раз.');
-        });
-    };
-
+    function status(text) { $('callstatus').textContent = text; }
     function teacher() { return me.role !== 'student'; }
-
-    // вызовы, на которые можно ответить
-    function waiting() {
-        var fresh = '&created_at=gt.' + new Date(Date.now() - 5 * 60000).toISOString();
-        return api('/rest/v1/calls?select=*&answer=is.null' +
-            (teacher() ? '&from_student=is.true' + fresh : '&student_id=eq.' + me.id)).then(function (rows) {
-            return rows.filter(function (c) { return teacher() || !c.from_student; });
-        });
-    }
-    function listen() {
-        var idle = teacher() ? '' : 'Можно позвонить учителю или дождаться вызова.';
-        status(idle);
-        poll(function () {
-            return waiting().then(function (rows) {
-                incoming = rows[0] || null;
-                $('join').hidden = !incoming;
-                var wanted = auto.answer;
-                if (wanted) {
-                    auto.answer = null;
-                    if (incoming && incoming.call_id === wanted) { $('join').onclick(); return true; }
-                    status('Этот вызов уже завершён.');
-                    return false;
-                }
-                status(incoming ? (teacher() ? 'Вам звонит ученик.' : 'Вам звонит преподаватель.') : idle);
-                if (incoming) {
-                    notify.sound('call');
-                    notify.show('Входящий звонок', $('status').textContent, 'call');
-                }
-            });
-        });
-    }
-    function lobby() {
-        $('stage').hidden = true;
-        document.body.classList.remove('calling');
-        $('lobby').hidden = false;
-        $('join').hidden = true;
-        $('title').textContent = 'Звонок';
-        if (!teacher()) return autostart();
-        $('pick').hidden = false;
-        api('/rest/v1/profiles?select=id,name&role=eq.student&active=eq.true&order=name').then(function (list) {
-            $('student').textContent = '';
-            list.forEach(function (s) { $('student').add(new Option(s.name, s.id)); });
-            var wanted = params.get('student');
-            if (list.some(function (s) { return s.id === wanted; })) $('student').value = wanted;
-            else if (wanted) auto.start = null;
-            $('video').disabled = $('audio').disabled = !list.length;
-            autostart();
-            if (!list.length) status('Пока нет учеников с включённым доступом.');
-        }).catch(function () { status('Не удалось получить список учеников.'); });
-    }
-    // пришли из чата по кнопке 📞 или 🎥: звоним сразу, но только один раз
-    function autostart() {
-        var type = auto.start;
-        auto.start = null;
-        if (!type) return listen();
-        history.replaceState(null, '', location.pathname);
-        start(type === 'video');
-    }
 
     // повторять step, пока он не вернёт true или звонок не сменится
     function poll(step) {
@@ -171,16 +83,18 @@
     function prepare(video) {
         var mine = ++attempt;
         clearTimeout(timer);
-        $('lobby').hidden = true;
-        $('stage').hidden = false;
-        document.body.classList.add('calling');
+        $('callview').hidden = false;
+        expand();
+        $('callname').textContent = current.name;
+        $('calltime').textContent = $('callnet').textContent = $('callwaiting').textContent = '';
+        $('netbtn').hidden = $('netinfo').hidden = true;
+        $('netinfo').textContent = '';
         $('mic').textContent = 'Выключить микрофон';
         $('cam').textContent = 'Выключить камеру';
         $('cam').hidden = !video;
         $('flip').hidden = true;
         facing = 'user';
         $('local').classList.add('mirror');
-        $('title').textContent = video ? 'Видеозвонок' : 'Аудиозвонок';
         document.querySelector('.videos').classList.toggle('audio', !video);
         status('Разрешите доступ к ' + (video ? 'камере и микрофону…' : 'микрофону…'));
         // пароль ретранслятора (TURN) выдаёт база; без него пробуем соединиться напрямую
@@ -197,8 +111,7 @@
             offerFlip(mine);
             relayState = turn ? '' : 'Сервер-ретранслятор (TURN) не настроен в базе: сообщите администратору.';
             var config = { iceServers: turn ? ICE.concat([turn]) : ICE };
-            // room.html?relay=1: проверка, что звонок идёт через TURN
-            if (params.get('relay') === '1') config.iceTransportPolicy = 'relay';
+            if (forceRelay) config.iceTransportPolicy = 'relay';
             pc = new RTCPeerConnection(config);
             s.getTracks().forEach(function (t) { pc.addTrack(t, s); });
             // видеозвонок без своей камеры: чужое видео всё равно принимаем
@@ -210,7 +123,7 @@
             pc.onconnectionstatechange = function () {
                 if (mine !== attempt) return;
                 var state = this.connectionState;
-                if (state === 'connected') { clearTimeout(watchdog); status('Соединено.'); }
+                if (state === 'connected') { clearTimeout(watchdog); status('Соединено.'); measure(this, mine); }
                 else if (state === 'failed') status(why());
                 else if (state === 'disconnected') status('Связь прервалась или собеседник вышел.');
             };
@@ -282,8 +195,10 @@
         }).then(function (created) { return created[0].call_id; });
     }
 
-    function start(video) {
-        var call = current = { student: teacher() ? $('student').value : me.id, callId: null };
+    // student: чей звонок (для ученика это он сам), name: кого показать на экране
+    function start(video, student, name) {
+        if (current) return expand();
+        var call = current = { student: student, name: name, callId: null, video: video, outgoing: true };
         prepare(video).then(function (mine) {
             var conn = pc;
             hangupSignal(conn.createDataChannel('bye'), mine);
@@ -314,16 +229,13 @@
                     });
                 });
             });
-        }).catch(fail);
+        }).catch(function (e) { if (current === call) fail(e); });
     }
-    $('video').onclick = function () { start(true); };
-    $('audio').onclick = function () { start(false); };
-
-    $('join').onclick = function () {
-        var found = incoming;
-        if (!found) return;
-        current = { student: found.student_id, callId: null };
-        prepare(/(^|\n)m=video /.test(JSON.parse(found.offer).sdp)).then(function (mine) {
+    function answer(found, name) {
+        if (!found || current) return;
+        var video = /(^|\n)m=video /.test(JSON.parse(found.offer).sdp);
+        var call = current = { student: found.student_id, name: name, callId: found.call_id, video: video, outgoing: false };
+        prepare(video).then(function (mine) {
             var conn = pc;
             conn.ondatachannel = function (e) { hangupSignal(e.channel, mine); };
             status('Соединяю…');
@@ -339,37 +251,139 @@
                     });
                 })
                 .then(function () { expect(conn, mine); });
-        }).catch(fail);
-    };
+        }).catch(function (e) { if (current === call) fail(e); });
+    }
 
+
+    // --- трафик ---
+    function bytes(n) {
+        return n < 1048576 ? Math.round(n / 1024) + ' КБ' : (n / 1048576).toFixed(1).replace('.', ',') + ' МБ';
+    }
+    function clock(seconds) {
+        var h = Math.floor(seconds / 3600), m = Math.floor(seconds / 60) % 60, s = seconds % 60;
+        return (h ? h + ':' : '') + String(m).padStart(2, '0') + ':' + String(s).padStart(2, '0');
+    }
+    var NETWORKS = { wifi: 'Wi-Fi', cellular: 'мобильная сеть', ethernet: 'кабель', vpn: 'VPN' };
+    // пара адресов, по которой сейчас идут данные
+    function selected(report) {
+        var pair = null;
+        report.forEach(function (r) {
+            if (r.type === 'transport' && r.selectedCandidatePairId) pair = report.get(r.selectedCandidatePairId) || pair;
+        });
+        if (pair) return pair;
+        report.forEach(function (r) {
+            if (r.type === 'candidate-pair' && (r.selected || (r.nominated && r.state === 'succeeded'))) pair = r;
+        });
+        return pair;
+    }
+    function sample(conn, mine) {
+        return conn.getStats().then(function (report) {
+            var pair = mine === attempt && stats && selected(report);
+            if (!pair) return;
+            var local = report.get(pair.localCandidateId) || {}, remote = report.get(pair.remoteCandidateId) || {};
+            // при смене сети появляется новая пара: складываем все
+            stats.pairs[pair.id] = { sent: pair.bytesSent || 0, received: pair.bytesReceived || 0 };
+            var sent = 0, received = 0, now = Date.now();
+            Object.keys(stats.pairs).forEach(function (id) {
+                sent += stats.pairs[id].sent;
+                received += stats.pairs[id].received;
+            });
+            var passed = (now - stats.at) / 1000;
+            var up = passed > 0 ? Math.max(0, sent - stats.sent) * 8 / 1000 / passed : 0;
+            var down = passed > 0 ? Math.max(0, received - stats.received) * 8 / 1000 / passed : 0;
+            Object.assign(stats, { sent: sent, received: received, at: now });
+            stats.route = local.candidateType === 'relay' || remote.candidateType === 'relay' ? 'relay' : 'direct';
+            stats.protocol = (local.candidateType === 'relay' && local.relayProtocol) || local.protocol || '';
+            stats.network = local.networkType || (navigator.connection && navigator.connection.type) || '';
+            if (stats.network === 'unknown') stats.network = '';
+            show(up, down);
+            if (now - stats.saved >= 30000) save();
+        }).catch(function () {});
+    }
+    // таймер виден всем, а сведения о соединении только админу
+    function show(up, down) {
+        $('calltime').textContent = clock(Math.round((Date.now() - stats.started) / 1000));
+        if (me.role !== 'admin') return;
+        var route = stats.route === 'relay' ? 'Через сервер' : 'Напрямую';
+        var total = bytes(stats.sent + stats.received);
+        $('netbtn').hidden = false;
+        $('netbtn').textContent = '📊 ' + total;
+        $('callnet').textContent = route + ' · ' + total;
+        $('netinfo').textContent = [
+            'Соединение: ' + (stats.route === 'relay' ? 'через сервер (TURN)' : 'напрямую'),
+            'Протокол: ' + (stats.protocol.toUpperCase() || 'неизвестен'),
+            'Ваша сеть: ' + (NETWORKS[stats.network] || 'браузер не сообщает'),
+            'Отправлено: ' + bytes(stats.sent) + ' (' + Math.round(up) + ' кбит/с)',
+            'Получено: ' + bytes(stats.received) + ' (' + Math.round(down) + ' кбит/с)',
+            'Всего: ' + total
+        ].join('\n');
+    }
+    // журнал ведёт только устройство учителя или админа: в каждом звонке он участвует
+    function save() {
+        if (!stats || !teacher()) return;
+        stats.saved = Date.now();
+        api('/rest/v1/rpc/log_call', 'POST', {
+            p_id: stats.id, p_student: stats.student, p_video: stats.video, p_outgoing: stats.outgoing,
+            p_seconds: Math.round((Date.now() - stats.started) / 1000),
+            p_route: stats.route, p_protocol: stats.protocol, p_network: stats.network.slice(0, 20),
+            p_sent: stats.sent, p_received: stats.received
+        }).catch(function () {}); // пока не выполнен db/traffic.sql, журнала нет
+    }
+    function measure(conn, mine) {
+        if (stats) return;
+        var now = Date.now();
+        stats = {
+            id: crypto.randomUUID(), student: current.student, video: current.video, outgoing: current.outgoing,
+            started: now, at: now, saved: 0, pairs: {}, sent: 0, received: 0, route: '', protocol: '', network: ''
+        };
+        var first = true;
+        var step = function () {
+            sample(conn, mine).then(function () {
+                if (first && mine === attempt && stats && stats.route) { first = false; save(); }
+            });
+        };
+        step();
+        meter = setInterval(step, 2000);
+    }
+
+    // --- окно звонка ---
+    function expand() {
+        $('callview').classList.remove('mini');
+        document.body.classList.add('call-full');
+    }
+    function minimize() {
+        if (!current) return;
+        $('callview').classList.add('mini');
+        $('netinfo').hidden = true;
+        document.body.classList.remove('call-full');
+        if (hooks.minimized) hooks.minimized(current.student);
+    }
     function stop() {
         attempt++;
         clearTimeout(timer);
         clearTimeout(watchdog);
+        clearInterval(meter);
+        save();
         if (pc) pc.close();
         if (stream) release(stream);
-        pc = stream = current = null;
+        pc = stream = current = stats = null;
         $('remote').srcObject = $('local').srcObject = null;
         $('remote').controls = false;
         $('flip').hidden = true;
-        document.body.classList.remove('calling');
+        $('callview').hidden = true;
+        $('callview').classList.remove('mini');
+        document.body.classList.remove('call-full');
     }
-    // завершить и вернуться к ожиданию, оставив на экране причину
+    // завершить и вернуться в чат с тем, с кем говорили
     function finish(text) {
+        var peer = current && current.student;
         stop();
-        $('stage').hidden = true;
-        $('lobby').hidden = false;
-        $('join').hidden = true;
-        $('title').textContent = 'Звонок';
-        status(text);
-        var mine = attempt;
-        timer = setTimeout(function () { if (mine === attempt) listen(); }, 6000);
+        if (hooks.ended) hooks.ended(peer, text);
     }
-    $('end').onclick = function () {
-        var call = current;
-        forget(call);
+    function hangup() {
+        forget(current);
         finish('Звонок завершён.');
-    };
+    }
     function toggle(button, kind, word) {
         if (!stream) return;
         stream.getTracks().filter(function (t) { return t.kind === kind; }).forEach(function (t) {
@@ -377,34 +391,39 @@
             button.textContent = (t.enabled ? 'Выключить ' : 'Включить ') + word;
         });
     }
+    $('end').onclick = hangup;
     $('mic').onclick = function () { toggle(this, 'audio', 'микрофон'); };
     $('cam').onclick = function () { toggle(this, 'video', 'камеру'); };
     $('flip').onclick = flip;
-
-    // защита от случайной вставки секретного ключа
-    function secret(key) {
-        if (key.indexOf('sb_secret_') === 0) return true;
-        try {
-            return JSON.parse(atob(key.split('.')[1].replace(/-/g, '+').replace(/_/g, '/'))).role === 'service_role';
-        } catch (e) {
-            return false;
-        }
-    }
-    if (!/^[\x21-\x7e]+$/.test(CFG.KEY)) {
-        $('login').hidden = true;
-        status('Звонок ещё не настроен: в cabinet/config.js не вставлен публичный ключ.');
-    } else if (secret(CFG.KEY)) {
-        $('login').hidden = true;
-        status('В config.js вставлен секретный ключ. Удалите его и замените ключи в базе.');
-    } else if (!window.RTCPeerConnection || !navigator.mediaDevices) {
-        $('login').hidden = true;
-        status('Этот браузер не поддерживает звонок. Обновите его или используйте Телемост.');
-    }
-    else account.restore().then(function (p) {
-        if (p) enter(p);
-        else $('login').hidden = false;
-    }).catch(function () {
-        $('login').hidden = false;
-        status('Нет связи с базой. Обновите страницу.');
+    $('callback').onclick = minimize;
+    $('netbtn').onclick = function () { $('netinfo').hidden = !$('netinfo').hidden; };
+    // нажатие на свёрнутый звонок разворачивает его
+    $('callview').addEventListener('click', function (e) {
+        if (this.classList.contains('mini') && !e.target.closest('button')) expand();
     });
+    // случайное закрытие или переход на другую страницу оборвали бы разговор
+    window.addEventListener('beforeunload', function (e) {
+        if (!current) return;
+        e.preventDefault();
+        e.returnValue = '';
+    });
+
+    window.calls = {
+        // events: minimized(student), ended(student, text)
+        init: function (profile, events) { me = profile; hooks = events; },
+        active: function () { return current; },
+        supported: function () { return !!(window.RTCPeerConnection && navigator.mediaDevices); },
+        start: start,
+        answer: answer,
+        expand: expand,
+        // завершить без перехода в чат: перед другим звонком или выходом из кабинета
+        drop: function () {
+            if (!current) return Promise.resolve();
+            var done = forget(current);
+            stop();
+            return done;
+        },
+        // кто-то ещё звонит во время разговора: тихая строка без гудков
+        waiting: function (text) { $('callwaiting').textContent = text; }
+    };
 })();
