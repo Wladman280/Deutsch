@@ -99,6 +99,8 @@ button.more { padding: 0 8px; background: none; line-height: 1.2; }
 .presence { font-size: 12px; font-weight: 400; opacity: .7; }
 .presence.on { color: #7ee08a; opacity: 1; }
 .presence.on::before { content: "● "; }
+.presence.busy { color: #ffb27a; opacity: 1; }
+.presence.busy::before { content: "● "; }
 .badge { display: inline-block; min-width: 20px; margin-left: 6px; padding: 0 6px; font-size: 12px; font-weight: 700; line-height: 20px; text-align: center; background: #e5484d; border-radius: 10px; }
 #allow { margin: 8px; align-self: center; }
 

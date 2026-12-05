@@ -85,6 +85,7 @@
         clearTimeout(timer);
         $('callview').hidden = false;
         expand();
+        if (hooks.changed) hooks.changed();
         $('callname').textContent = current.name;
         $('calltime').textContent = $('callnet').textContent = $('callwaiting').textContent = '';
         $('netbtn').hidden = $('netinfo').hidden = true;
@@ -218,8 +219,9 @@
                     }
                     return api('/rest/v1/calls?select=answer&call_id=eq.' + id).then(function (rows) {
                         if (mine !== attempt) return true;
-                        if (!rows[0]) { finish('Звонок отклонён или отменён.'); return true; }
+                        if (!rows[0]) { call.declined = true; finish('Звонок отклонён или отменён.'); return true; }
                         if (!rows[0].answer) return false;
+                        call.answered = true;
                         status('Соединяю…');
                         return conn.setRemoteDescription(JSON.parse(rows[0].answer)).then(function () {
                             expect(conn, mine);
@@ -331,6 +333,7 @@
     }
     function measure(conn, mine) {
         if (stats) return;
+        current.connected = true;
         var now = Date.now();
         stats = {
             id: crypto.randomUUID(), student: current.student, video: current.video, outgoing: current.outgoing,
@@ -344,6 +347,25 @@
         };
         step();
         meter = setInterval(step, 2000);
+    }
+
+    // --- запись о звонке в чате ---
+    // пишет только звонивший, поэтому запись одна; обычное сообщение, отдельной таблицы не нужно
+    function record() {
+        var call = current;
+        if (!call || !call.outgoing || !call.callId) return Promise.resolve();
+        var icon = call.video ? '🎥 ' : '📞 ', text;
+        if (call.connected) {
+            var s = Math.max(1, Math.round((Date.now() - stats.started) / 1000));
+            text = (call.video ? 'Видеозвонок' : 'Аудиозвонок') + ', ' + (s < 60 ? s + ' с' : Math.round(s / 60) + ' мин');
+        } else if (call.declined) {
+            text = call.video ? 'Видеозвонок отклонён' : 'Звонок отклонён';
+        } else if (call.answered) {
+            text = 'Не удалось соединиться';
+        } else {
+            text = call.video ? 'Пропущенный видеозвонок' : 'Пропущенный звонок';
+        }
+        return api('/rest/v1/messages', 'POST', { student_id: call.student, body: icon + text }).catch(function () {});
     }
 
     // --- окно звонка ---
@@ -364,6 +386,7 @@
         clearTimeout(watchdog);
         clearInterval(meter);
         save();
+        var written = record();
         if (pc) pc.close();
         if (stream) release(stream);
         pc = stream = current = stats = null;
@@ -373,6 +396,8 @@
         $('callview').hidden = true;
         $('callview').classList.remove('mini');
         document.body.classList.remove('call-full');
+        if (hooks.changed) hooks.changed();
+        return written;
     }
     // завершить и вернуться в чат с тем, с кем говорили
     function finish(text) {
@@ -409,7 +434,7 @@
     });
 
     window.calls = {
-        // events: minimized(student), ended(student, text)
+        // events: minimized(student), ended(student, text), changed() — звонок начался или кончился
         init: function (profile, events) { me = profile; hooks = events; },
         active: function () { return current; },
         supported: function () { return !!(window.RTCPeerConnection && navigator.mediaDevices); },
@@ -420,8 +445,7 @@
         drop: function () {
             if (!current) return Promise.resolve();
             var done = forget(current);
-            stop();
-            return done;
+            return Promise.all([done, stop()]);
         },
         // кто-то ещё звонит во время разговора: тихая строка без гудков
         waiting: function (text) { $('callwaiting').textContent = text; }

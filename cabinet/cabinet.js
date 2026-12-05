@@ -1022,6 +1022,7 @@
     function presenceText(id) {
         var p = seen[id];
         if (!p) return '';
+        if (p.busy) return 'занят(а): идёт звонок';
         if (p.online) return 'в сети';
         var when = new Date(p.at), now = new Date();
         var time = when.toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' });
@@ -1030,9 +1031,9 @@
             : when.toLocaleDateString('ru-RU', { day: 'numeric', month: 'long' });
         return 'был(а) в сети ' + day + ' в ' + time;
     }
-    // для ученика «Учитель» — тот из учителей, кто был в сети позже всех
+    // для ученика «Учитель» — свободный из тех, кто в сети, иначе тот, кто был позже всех
     function staffId() {
-        return Object.keys(seen).sort(function (a, b) { return (seen[b].online - seen[a].online) || (seen[b].at - seen[a].at); })[0];
+        return Object.keys(seen).sort(function (a, b) { return (seen[b].online - seen[a].online) || (seen[a].busy - seen[b].busy) || (seen[b].at - seen[a].at); })[0];
     }
     function presence(parent, id) {
         var n = el(parent, 'small', '', 'presence');
@@ -1044,7 +1045,8 @@
         Array.from(document.querySelectorAll('.presence')).forEach(function (n) {
             var id = n.dataset.user === 'teacher' ? staffId() : n.dataset.user;
             n.textContent = presenceText(id);
-            n.classList.toggle('on', !!(seen[id] && seen[id].online));
+            n.classList.toggle('on', !!(seen[id] && seen[id].online && !seen[id].busy));
+            n.classList.toggle('busy', !!(seen[id] && seen[id].busy));
         });
         if (tab === 'chat' && !document.hidden && chatWith) delete unread[chatWith];
         var total = 0;
@@ -1066,7 +1068,7 @@
     function lookAround() {
         return rpc('presence_list').then(function (rows) {
             seen = {};
-            rows.forEach(function (r) { seen[r.user_id] = { online: r.online, at: Date.now() - r.ago * 1000 }; });
+            rows.forEach(function (r) { seen[r.user_id] = { online: r.online, busy: !!r.busy, at: Date.now() - r.ago * 1000 }; });
             paint();
         }).catch(function () {}); // пока не выполнен db/presence.sql, статусов нет
     }
@@ -1134,7 +1136,12 @@
         if (student && teacher()) chatWith = student;
         open('chat');
     }
+    // отметка «занят» живёт в базе минуту и продлевается, пока идёт звонок
+    function setBusy(value) {
+        return rpc('set_busy', { p_busy: value }).catch(function () {}); // пока не выполнен db/busy.sql, статуса нет
+    }
     var callEvents = {
+        changed: function () { setBusy(!!calls.active()); },
         minimized: toChat,
         ended: function (student, text) {
             toChat(student);
@@ -1155,7 +1162,8 @@
     function inbox() {
         return news('messages', 'id,student_id,sender_id,body').then(function (rows) {
             var mine = rows.filter(function (m) {
-                return m.sender_id !== me.id && (!teacher() || m.sender_id === m.student_id);
+                return m.sender_id !== me.id && (!teacher() || m.sender_id === m.student_id) &&
+                    !/^(📞|🎥) ((Аудио|Видео)звонок, |(Звонок|Видеозвонок) отклонён)/.test(m.body);
             });
             if (!mine.length) return;
             mine.forEach(function (m) { (unread[m.student_id] = unread[m.student_id] || []).push(m.id); });
@@ -1210,6 +1218,8 @@
             }).catch(function () {});
         }
         var work = [ring(), inbox()];
+        // только пока идёт звонок: другая открытая вкладка не должна снимать отметку
+        if (calls.active() && n % 5 === 0) work.push(setBusy(true));
         if (n % 5 === 0) work.push(lookAround(), forgetDeleted());
         if (!teacher() && n % 5 === 0) work.push(homework());
         Promise.all(work).catch(function () {}).then(function () {
