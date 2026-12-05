@@ -1,4 +1,4 @@
-// Видео- и аудиозвонок учитель ↔ ученик внутри кабинета: окно звонка можно свернуть и писать в чат.
+// Видео- и аудиозвонок учитель ↔ ученик внутри кабинета: свёрнутый звонок плавает поверх кабинета, можно писать в чат.
 // Коды соединения передаются через таблицу calls, видео идёт напрямую или через TURN-сервер (WebRTC).
 (function () {
     "use strict";
@@ -91,6 +91,7 @@
         $('netbtn').hidden = $('netinfo').hidden = true;
         $('netinfo').textContent = '';
         $('mic').textContent = 'Выключить микрофон';
+        $('mic').classList.remove('muted');
         $('cam').textContent = 'Выключить камеру';
         $('cam').hidden = !video;
         $('flip').hidden = true;
@@ -369,8 +370,34 @@
     }
 
     // --- окно звонка ---
-    function expand() {
+    // доли свободного места: 1, 0 — правый верхний угол; так окно не пропадает при смене размеров экрана
+    var spot = { x: 1, y: 0 }, drag = null, dragged = false, EDGE = 8;
+    // видимая часть экрана: клавиатура телефона уменьшает её и сдвигает страницу
+    function area() {
+        var v = window.visualViewport, page = document.documentElement;
+        var left = v ? v.offsetLeft : 0, top = v ? v.offsetTop : 0;
+        var width = v ? v.width : page.clientWidth, height = v ? v.height : page.clientHeight;
+        var box = $('callview');
+        return {
+            left: left + EDGE, top: top + EDGE,
+            width: Math.max(0, width - box.offsetWidth - 2 * EDGE),
+            height: Math.max(0, height - box.offsetHeight - 2 * EDGE)
+        };
+    }
+    function dock() {
+        var box = $('callview');
+        if (box.hidden || !box.classList.contains('mini')) return;
+        var a = area();
+        box.style.left = a.left + spot.x * a.width + 'px';
+        box.style.top = a.top + spot.y * a.height + 'px';
+    }
+    function undock() {
+        drag = null;
         $('callview').classList.remove('mini');
+        $('callview').style.left = $('callview').style.top = '';
+    }
+    function expand() {
+        undock();
         document.body.classList.add('call-full');
     }
     function minimize() {
@@ -379,6 +406,7 @@
         $('netinfo').hidden = true;
         document.body.classList.remove('call-full');
         if (hooks.minimized) hooks.minimized(current.student);
+        dock();
     }
     function stop() {
         attempt++;
@@ -394,7 +422,7 @@
         $('remote').controls = false;
         $('flip').hidden = true;
         $('callview').hidden = true;
-        $('callview').classList.remove('mini');
+        undock();
         document.body.classList.remove('call-full');
         if (hooks.changed) hooks.changed();
         return written;
@@ -413,6 +441,7 @@
         if (!stream) return;
         stream.getTracks().filter(function (t) { return t.kind === kind; }).forEach(function (t) {
             t.enabled = !t.enabled;
+            button.classList.toggle('muted', !t.enabled);
             button.textContent = (t.enabled ? 'Выключить ' : 'Включить ') + word;
         });
     }
@@ -422,10 +451,40 @@
     $('flip').onclick = flip;
     $('callback').onclick = minimize;
     $('netbtn').onclick = function () { $('netinfo').hidden = !$('netinfo').hidden; };
-    // нажатие на свёрнутый звонок разворачивает его
+    // нажатие на свёрнутый звонок разворачивает его, а перетаскивание двигает
     $('callview').addEventListener('click', function (e) {
-        if (this.classList.contains('mini') && !e.target.closest('button')) expand();
+        if (this.classList.contains('mini') && !dragged && !e.target.closest('button')) expand();
     });
+    $('callview').addEventListener('pointerdown', function (e) {
+        dragged = false;
+        if (!this.classList.contains('mini') || e.target.closest('button') || e.button) return;
+        drag = { id: e.pointerId, x: e.clientX, y: e.clientY, left: this.offsetLeft, top: this.offsetTop };
+    });
+    $('callview').addEventListener('pointermove', function (e) {
+        if (!drag || e.pointerId !== drag.id) return;
+        var dx = e.clientX - drag.x, dy = e.clientY - drag.y;
+        if (!dragged && Math.abs(dx) + Math.abs(dy) < 8) return; // дрожание пальца — это ещё нажатие
+        if (!dragged) this.setPointerCapture(e.pointerId);
+        dragged = true;
+        var a = area();
+        var share = function (at, from, size) { return size ? Math.min(1, Math.max(0, (at - from) / size)) : 0; };
+        spot = { x: share(drag.left + dx, a.left, a.width), y: share(drag.top + dy, a.top, a.height) };
+        dock();
+    });
+    ['pointerup', 'pointercancel'].forEach(function (type) {
+        $('callview').addEventListener(type, function () { drag = null; });
+    });
+    // касание свёрнутого окна не должно убирать клавиатуру, пока пишут сообщение
+    $('callview').addEventListener('mousedown', function (e) {
+        if (this.classList.contains('mini')) e.preventDefault();
+    });
+    window.addEventListener('resize', dock);
+    if (window.visualViewport) {
+        window.visualViewport.addEventListener('resize', dock);
+        window.visualViewport.addEventListener('scroll', dock);
+    }
+    // окно меняет высоту, когда появляются время и строки состояния
+    if (window.ResizeObserver) new ResizeObserver(dock).observe($('callview'));
     // случайное закрытие или переход на другую страницу оборвали бы разговор
     window.addEventListener('beforeunload', function (e) {
         if (!current) return;
