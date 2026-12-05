@@ -875,60 +875,111 @@
     };
 
     // ---------- трафик звонков ----------
-    var trafficMonth = 0; // 0 этот месяц, 1 прошлый и так далее
+    var DAYS_STEP = 14, trafficDays = DAYS_STEP, openDays = {};
+    var COUNTERS = [['relay', 'TURN Свой сервер', 'по тарифу сервера'], ['direct', 'Напрямую', '']];
     function volume(n) {
-        return n >= 1073741824 ? (n / 1073741824).toFixed(2).replace('.', ',') + ' ГБ'
-            : (n / 1048576).toFixed(1).replace('.', ',') + ' МБ';
+        var mb = n / 1e6;
+        var show = function (v, digits) { return v.toLocaleString('ru-RU', { maximumFractionDigits: digits }); };
+        return mb >= 1000 ? show(mb / 1000, 2) + ' ГБ' : show(mb, mb < 10 ? 1 : 0) + ' МБ';
     }
-    function duration(s) {
-        if (s < 60) return s + ' с';
-        var h = Math.floor(s / 3600), m = Math.round(s % 3600 / 60);
-        return (h ? h + ' ч ' : '') + m + ' мин';
+    function duration(s) { return s < 60 ? s + ' сек.' : Math.round(s / 60) + ' мин.'; }
+    function traffic(list) {
+        return list.reduce(function (n, r) { return n + Number(r.bytes_sent) + Number(r.bytes_received); }, 0);
     }
-    function totals(parent, title, rows) {
-        var sum = function (list, f) { return list.reduce(function (n, r) { return n + f(r); }, 0); };
-        var size = function (r) { return Number(r.bytes_sent) + Number(r.bytes_received); };
-        var relayed = rows.filter(function (r) { return r.route === 'relay'; });
-        var c = el(parent, 'div', '', 'card');
-        el(c, 'h3', title);
-        el(c, 'p', 'Звонков: ' + rows.length + ' · ' + duration(sum(rows, function (r) { return r.seconds; })));
-        el(c, 'p', 'Трафик: ' + volume(sum(rows, size)) + ', из него через сервер: ' + volume(sum(relayed, size)));
+    function pathName(r) { return r.route === 'relay' ? 'TURN Свой сервер' : 'Напрямую'; }
+    function clockTime(value) { return new Date(value).toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' }); }
+    function dayTitle(value) {
+        var date = new Date(value), now = new Date(), before = new Date();
+        before.setDate(now.getDate() - 1);
+        if (date.toDateString() === now.toDateString()) return 'Сегодня';
+        if (date.toDateString() === before.toDateString()) return 'Вчера';
+        return date.toLocaleDateString('ru-RU', { day: 'numeric', month: 'long',
+            year: date.getFullYear() === now.getFullYear() ? undefined : 'numeric' });
+    }
+    // база отдаёт не больше 1000 строк за раз
+    function loadCalls(list) {
+        return rest('call_log?select=*&order=started_at.desc,id&limit=1000&offset=' + list.length).then(function (rows) {
+            list = list.concat(rows);
+            return rows.length < 1000 ? list : loadCalls(list);
+        });
+    }
+    function counters(box, rows, resets) {
+        el(box, 'h3', 'Счётчики');
+        COUNTERS.forEach(function (c) {
+            var since = resets && resets[c[0]];
+            var counted = rows.filter(function (r) {
+                return r.route === c[0] && (!since || new Date(r.started_at) > new Date(since));
+            });
+            var line = el(box, 'div', '', 'counter');
+            var title = el(line, 'div', c[1], 'title');
+            el(title, 'small', (since ? 'с ' + new Date(since).toLocaleString('ru-RU',
+                { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }) : 'за всё время') +
+                (c[2] ? ' · ' + c[2] : ''), 'note');
+            el(line, 'strong', volume(traffic(counted)));
+            var reset = button(line, 'Сбросить', function () {
+                if (!window.confirm('Сбросить счётчик «' + c[1] + '» до нуля? История по дням сохранится.')) return;
+                reset.disabled = true;
+                rpc('reset_call_counter', { p_counter: c[0] }).then(render).catch(function (e) {
+                    reset.disabled = false;
+                    failed(/reset_call_counter|schema cache/i.test(e.message) ? new Error('выполните в базе db/traffic-reset.sql') : e);
+                });
+            }, 'plain');
+            reset.setAttribute('aria-label', 'Сбросить: ' + c[1]);
+        });
+        el(box, 'p', 'Это оценка по данным устройства учителя или админа, хостинг может считать иначе ' +
+            '(через сервер — примерно вдвое больше). Когда начнётся новый расчётный период, нажмите «Сбросить».', 'note');
+    }
+    function trafficHistory(box, rows, who) {
+        el(box, 'h3', 'По дням');
+        if (!rows.length) return el(box, 'p', 'Записей пока нет.');
+        var days = [], byDay = {};
+        rows.forEach(function (r) {
+            var key = new Date(r.started_at).toDateString();
+            if (!byDay[key]) days.push(byDay[key] = []);
+            byDay[key].push(r);
+        });
+        days.slice(0, trafficDays).forEach(function (calls, i) {
+            var key = new Date(calls[0].started_at).toDateString();
+            var d = el(box, 'details', '', 'day-traffic');
+            d.open = key in openDays ? openDays[key] : i === 0;
+            d.ontoggle = function () { openDays[key] = d.open; };
+            var head = el(d, 'summary');
+            el(head, 'strong', dayTitle(calls[0].started_at));
+            head.appendChild(document.createTextNode(' · ' + volume(traffic(calls))));
+            el(head, 'small', 'Звонков: ' + calls.length + ' · ' +
+                duration(calls.reduce(function (n, r) { return n + r.seconds; }, 0)), 'note');
+            COUNTERS.forEach(function (c) {
+                var list = calls.filter(function (r) { return r.route === c[0]; });
+                if (list.length) el(head, 'small', c[1] + ': ' + volume(traffic(list)), 'note');
+            });
+            calls.forEach(function (r) {
+                var item = el(d, 'div', '', 'call-item');
+                el(item, 'div', who[r.student_id] || 'Ученик');
+                el(item, 'small', clockTime(r.started_at) + ' · ' + (r.video ? 'видео' : 'аудио') + ' · ' + duration(r.seconds) +
+                    (me.role === 'admin' && r.staff_id !== me.id ? ' · ' + (who[r.staff_id] || '—') : ''), 'note');
+                el(item, 'small', pathName(r) + (r.protocol ? ' (' + r.protocol.toUpperCase() + ')' : '') + ' · ' + volume(traffic([r])), 'note');
+            });
+        });
+        if (days.length > trafficDays) {
+            button(box, 'Показать ещё', function () { trafficDays += DAYS_STEP; render(); }, 'plain');
+        }
     }
     pages.traffic = function (box) {
-        var now = new Date(), mine = shown;
-        var from = new Date(now.getFullYear(), now.getMonth() - trafficMonth, 1);
-        var to = new Date(now.getFullYear(), now.getMonth() - trafficMonth + 1, 1);
-        var pick = el(el(box, 'label', 'Месяц'), 'select');
-        for (var i = 0; i < 6; i++) {
-            pick.add(new Option(new Date(now.getFullYear(), now.getMonth() - i, 1)
-                .toLocaleDateString('ru-RU', { month: 'long', year: 'numeric' }), i));
-        }
-        pick.value = trafficMonth;
-        pick.onchange = function () { trafficMonth = +pick.value; render(); };
-        var query = 'call_log?select=*&started_at=gte.' + from.toISOString() + '&started_at=lt.' + to.toISOString() +
-            '&order=started_at.desc&limit=1000';
-        return Promise.all([rest(query), people()]).then(function (got) {
+        var mine = shown;
+        var resets = rest('call_reset?select=*').then(function (list) {
+            var map = {};
+            list.forEach(function (r) { map[r.counter] = r.reset_at; });
+            return map;
+        }).catch(function () { return null; }); // пока не выполнен db/traffic-reset.sql
+        return Promise.all([loadCalls([]), people(), resets]).then(function (got) {
             if (mine !== shown) return;
-            var rows = got[0], who = names(got[1]);
+            var who = names(got[1]);
             who[me.id] = me.name;
-            if (!trafficMonth) {
-                totals(box, 'Сегодня', rows.filter(function (r) { return new Date(r.started_at).toDateString() === now.toDateString(); }));
-            }
-            totals(box, 'За месяц', rows);
-            el(box, 'p', 'Объём измеряется на устройстве ' + (me.role === 'admin' ? 'админа или учителя' : 'учителя') +
-                ' (отправлено + получено). Если звонок шёл через сервер, счётчик хостинга покажет примерно вдвое больше.');
-            if (rows.length === 1000) el(box, 'p', 'Показаны только последние 1000 звонков месяца.', 'warn');
-            if (!rows.length) return el(box, 'p', 'Звонков пока нет.');
-            rows.forEach(function (r) {
-                var c = el(box, 'div', '', 'card');
-                el(c, 'h3', new Date(r.started_at).toLocaleString('ru-RU', { day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' }));
-                var staff = who[r.staff_id] || '—', student = who[r.student_id] || '—';
-                el(c, 'p', r.outgoing ? staff + ' → ' + student : student + ' → ' + staff);
-                el(c, 'p', (r.video ? 'Видео' : 'Аудио') + ' · ' + duration(r.seconds) + ' · ' +
-                    (r.route === 'relay' ? 'через сервер' : 'напрямую') + (r.protocol ? ' (' + r.protocol.toUpperCase() + ')' : ''));
-                el(c, 'p', volume(Number(r.bytes_sent) + Number(r.bytes_received)) + ': отправлено ' +
-                    volume(Number(r.bytes_sent)) + ', получено ' + volume(Number(r.bytes_received)));
-            });
+            var card = el(box, 'div', '', 'card traffic');
+            el(card, 'h2', 'Трафик звонков');
+            counters(card, got[0], got[2]);
+            trafficHistory(card, got[0], who);
+            button(el(card, 'p'), 'Обновить', render, 'plain');
         }).catch(function (e) {
             if (!/call_log|schema cache/i.test(e.message)) throw e;
             el(box, 'p', 'Журнал звонков ещё не настроен: выполните в базе db/traffic.sql.', 'warn');

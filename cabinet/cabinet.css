@@ -214,3 +214,17 @@ video#local.mirror { transform: scaleX(-1); }
 .mini .videos.audio video#remote[controls] { bottom: 0; width: 48px; height: 32px; }
 .mini .call-controls { order: 3; flex: none; flex-wrap: nowrap; width: auto; gap: 6px; padding: 0; background: none; }
 .mini .call-controls .call-control { flex: none; width: 84px; min-height: 44px; padding: 4px; font-size: 11px; }
+
+/* ---------- вкладка «Трафик» ---------- */
+.card.traffic h2 { margin: 0 0 8px; font-size: 22px; }
+.card.traffic h3 { margin: 16px 0 4px; }
+.counter { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; padding: 10px 0; border-bottom: 1px solid rgba(255,255,255,.14); }
+.counter .title { flex: 1 1 130px; }
+.counter strong { white-space: nowrap; }
+.counter button { padding: 7px 12px; font-size: 13px; }
+.note { display: block; font-size: 13px; font-weight: 400; opacity: .7; }
+.card.traffic p.note { margin-top: 10px; white-space: normal; }
+.day-traffic { padding: 10px 0; border-bottom: 1px solid rgba(255,255,255,.14); }
+.day-traffic summary { cursor: pointer; }
+.day-traffic summary strong { color: #f78536; }
+.call-item { margin: 10px 0 0 6px; padding-left: 10px; border-left: 2px solid rgba(247,133,54,.6); }
