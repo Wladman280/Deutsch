@@ -162,6 +162,7 @@
     var refresh = null;     // сверить открытый чат с базой
     var recorder = null;    // идущая запись голосового сообщения
     var MAX_FILE = 20 * 1024 * 1024;
+    var LIGHT_FILE = 150 * 1024; // вложения легче этого загружаются сразу, даже во время звонка
     var chatDrafts = {};    // id ученика → набранный текст
     var SETUP = 'Файлы пока не настроены: выполните в базе db/chat.sql.';
 
@@ -197,10 +198,23 @@
             if (type === 'audio') media.controls = true;
             else media.alt = m.file_name;
             media.onload = media.onloadedmetadata = bottom;
-            fetched(m, function (url) {
-                media.src = url;
-                if (type === 'img') media.onclick = function () { save(url, m.file_name); };
-            }).catch(function () { el(bubble, 'span', 'Файл не загрузился: ' + m.file_name); });
+            var load = function () {
+                media.hidden = false;
+                calls.load(true);
+                fetched(m, function (url) {
+                    media.src = url;
+                    if (type === 'img') media.onclick = function () { save(url, m.file_name); };
+                }).catch(function () { el(bubble, 'span', 'Файл не загрузился: ' + m.file_name); })
+                    .then(function () { calls.load(false); });
+            };
+            // во время звонка крупные вложения не качаются сами: загрузка забивает канал и рвёт связь
+            if (calls.active() && (m.file_size || 0) > LIGHT_FILE) {
+                media.hidden = true;
+                var ask = button(bubble, (type === 'img' ? '🖼 Показать фото' : '🎧 Загрузить запись') + ' · ' + size(m.file_size), function () {
+                    ask.remove();
+                    load();
+                }, 'file');
+            } else load();
         } else {
             var b = button(bubble, '📄 ' + m.file_name + (m.file_size ? ' · ' + size(m.file_size) : ''), function () {
                 b.disabled = true;
@@ -414,9 +428,16 @@
             if (!files.length) return;
             clip.disabled = true;
             status('Отправляю файл…');
+            // во время звонка выгрузка фото в полном размере рвёт связь: фото сжимаем, видео на это время экономит канал
+            calls.load(true);
             files.reduce(function (queue, f) {
-                return queue.then(function () { return upload(room, f, f.name || 'файл'); });
+                return queue.then(function () {
+                    return (calls.active() ? shrink(f) : Promise.resolve(f)).then(function (g) {
+                        return upload(room, g, g.name || 'файл');
+                    });
+                });
             }, Promise.resolve()).then(function () { status(''); }, failed).then(function () {
+                calls.load(false);
                 clip.disabled = false;
                 return sent();
             });
