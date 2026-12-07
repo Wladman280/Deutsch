@@ -10,6 +10,8 @@
     var current = null; // идущий вызов: { callId, student, name, video, outgoing }
     var relayState = ''; // '' ретранслятор отвечает, иначе причина, почему нет
     var watchdog = null;
+    var bye = null, lossTimer = null; // служебный канал собеседника; отсчёт до начала восстановления
+    var RECOVER_MS = 90000, ROUND_MS = 25000; // сколько всего держим попытки и сколько ждём один круг
     var ui = true, uiTimer = null; // видны ли кнопки поверх видео
     var swapped = false; // true: на весь экран я, а собеседник в маленьком окне
     var pipSpot = { x: 1, y: 1 }, pipDrag = null, pipMoved = false, PIP_EDGE = 14; // угол маленького окна: 0 левый/верхний, 1 правый/нижний
@@ -25,7 +27,7 @@
         var mine = attempt;
         clearTimeout(timer);
         (function again() {
-            step().catch(function () { status('Нет связи с базой, повторяю…'); return false; }).then(function (done) {
+            step().catch(function () { if (mine === attempt) status('Нет связи с базой, повторяю…'); return false; }).then(function (done) {
                 if (!done && mine === attempt) timer = setTimeout(again, 2000);
             });
         })();
@@ -83,6 +85,30 @@
     function why() {
         return 'Не удалось соединиться. ' + (relayState || 'Попробуйте другую сеть или Телемост.');
     }
+    // сетевое соединение; камера и микрофон (s) от него не зависят, поэтому при обрыве его можно собрать заново
+    function makePc(mine, video, s, turn) {
+        var config = { iceServers: turn ? ICE.concat([turn]) : ICE };
+        if (forceRelay) config.iceTransportPolicy = 'relay';
+        var conn = pc = new RTCPeerConnection(config);
+        s.getTracks().forEach(function (t) { conn.addTrack(t, s); });
+        // видеозвонок без своей камеры: чужое видео всё равно принимаем
+        if (video && !s.getVideoTracks().length) conn.addTransceiver('video');
+        conn.ontrack = function (e) {
+            if ($('remote').srcObject !== e.streams[0]) $('remote').srcObject = e.streams[0];
+            $('remote').play().catch(function () { $('remote').controls = true; });
+        };
+        conn.onconnectionstatechange = function () {
+            if (mine !== attempt) return;
+            var state = conn.connectionState, was = current && current.connected;
+            $('callview').classList.toggle('live', state === 'connected' && video);
+            setUi(true); // при любой смене состояния кнопки видны; в идущем видеозвонке спрячутся сами через 4 секунды
+            if (state === 'connected') { clearTimeout(watchdog); recovered(); status('Соединено.'); measure(conn, mine); }
+            // после первого соединения обрыв не конец звонка: пробуем восстановить
+            else if (state === 'failed') { if (was) lost(true); else status(why()); }
+            else if (state === 'disconnected') { if (was) lost(false); else status('Связь прервалась или собеседник вышел.'); }
+        };
+        return conn;
+    }
     function prepare(video) {
         var mine = ++attempt;
         clearTimeout(timer);
@@ -121,34 +147,29 @@
             placePip();
             offerFlip(mine);
             relayState = turn ? '' : 'Сервер-ретранслятор (TURN) не настроен в базе: сообщите администратору.';
-            var config = { iceServers: turn ? ICE.concat([turn]) : ICE };
-            if (forceRelay) config.iceTransportPolicy = 'relay';
-            pc = new RTCPeerConnection(config);
-            s.getTracks().forEach(function (t) { pc.addTrack(t, s); });
-            // видеозвонок без своей камеры: чужое видео всё равно принимаем
-            if (video && !s.getVideoTracks().length) pc.addTransceiver('video');
-            pc.ontrack = function (e) {
-                if ($('remote').srcObject !== e.streams[0]) $('remote').srcObject = e.streams[0];
-                $('remote').play().catch(function () { $('remote').controls = true; });
-            };
-            pc.onconnectionstatechange = function () {
-                if (mine !== attempt) return;
-                var state = this.connectionState;
-                $('callview').classList.toggle('live', state === 'connected' && video);
-                setUi(true); // при любой смене состояния кнопки видны; в идущем видеозвонке спрячутся сами через 4 секунды
-                if (state === 'connected') { clearTimeout(watchdog); status('Соединено.'); measure(this, mine); }
-                else if (state === 'failed') status(why());
-                else if (state === 'disconnected') status('Связь прервалась или собеседник вышел.');
-            };
+            makePc(mine, video, s, turn);
             return mine;
         });
     }
-    // служебный канал: когда собеседник кладёт трубку, он закрывается
+    // служебный канал: трубку собеседник кладёт сообщением «bye». Закрытие канала без него: обрыв сети
+    // или собеседник пересобирает соединение, поэтому после первого соединения это не конец звонка
     function hangupSignal(channel, mine) {
+        bye = channel;
+        channel.onmessage = function (e) {
+            if (mine === attempt && e.data === 'bye') finish('Собеседник завершил звонок.');
+        };
         channel.onclose = function () {
             if (mine !== attempt) return;
+            if (current && current.connected) return lost(true);
             finish('Собеседник завершил звонок.');
         };
+    }
+    function healthy() {
+        return !!(pc && connected(pc) && bye && bye.readyState === 'open');
+    }
+    function goodbye() {
+        if (!bye || bye.readyState !== 'open') return false;
+        try { bye.send('bye'); return true; } catch (e) { return false; }
     }
     function expect(conn, mine) {
         clearTimeout(watchdog);
@@ -269,6 +290,144 @@
     }
 
 
+    // --- восстановление после обрыва сети ---
+    // Как только связь прервалась, звонивший заново отправляет предложение через ту же таблицу calls,
+    // а второй собеседник сам находит его и отвечает: без нового «входящего звонка». Камера и микрофон остаются.
+    function dropPc() {
+        if (bye) { bye.onclose = bye.onmessage = null; bye = null; }
+        if (pc) {
+            pc.onconnectionstatechange = pc.ontrack = pc.ondatachannel = null;
+            pc.close();
+            pc = null;
+        }
+    }
+    function turnCreds() {
+        return api('/rest/v1/rpc/turn_credentials', 'POST', {}).catch(function () { return null; });
+    }
+    function giveUp() {
+        finish('Связь потеряна. Позвоните снова.');
+        return Promise.resolve(true);
+    }
+    // связь прервалась (fast: уже точно, иначе ждём 4 секунды: короткий обрыв браузер часто лечит сам)
+    function lost(fast) {
+        var call = current;
+        if (!call || !call.connected) return;
+        if (!call.recovering) {
+            call.recovering = true;
+            call.lostAt = Date.now();
+            $('callview').classList.remove('live');
+            setUi(true);
+            status(navigator.onLine === false ? 'Нет интернета. Жду, чтобы продолжить звонок…' : 'Связь прервалась, восстанавливаю…');
+        }
+        if (call.rounds) return; // круг уже идёт, он сам повторится
+        clearTimeout(lossTimer);
+        lossTimer = setTimeout(recover, fast ? 0 : 4000);
+    }
+    // связь вернулась
+    function recovered() {
+        var call = current;
+        clearTimeout(lossTimer);
+        if (!call || !call.recovering) return;
+        call.recovering = call.rounds = false;
+        call.lostAt = 0;
+    }
+    function waitFor(conn, mine) {
+        clearTimeout(watchdog);
+        watchdog = setTimeout(function () {
+            if (mine === attempt && current && !connected(conn)) recover();
+        }, ROUND_MS);
+    }
+    // один круг: собрать соединение заново и обменяться предложением и ответом
+    function recover() {
+        var call = current;
+        if (!call || !call.connected || !stream) return;
+        clearTimeout(lossTimer);
+        if (!call.rounds && healthy()) { // сеть вернулась сама
+            recovered();
+            $('callview').classList.toggle('live', call.video);
+            status('Соединено.');
+            return setUi(true);
+        }
+        if (Date.now() - call.lostAt > RECOVER_MS) return giveUp();
+        var mine = ++attempt, video = call.video, conn = null, placed = 0;
+        clearTimeout(timer);
+        clearTimeout(watchdog);
+        call.rounds = true;
+        dropPc();
+        status('Связь прервалась, восстанавливаю…');
+        // звонивший отправляет новое предложение и ждёт ответ
+        function redial() {
+            if (conn) {
+                if (Date.now() - placed > ROUND_MS) { recover(); return Promise.resolve(true); }
+                return api('/rest/v1/calls?select=answer&call_id=eq.' + call.callId).then(function (rows) {
+                    if (mine !== attempt) return true;
+                    if (!rows[0]) { finish('Собеседник завершил звонок.'); return true; }
+                    if (!rows[0].answer) return false;
+                    return conn.setRemoteDescription(JSON.parse(rows[0].answer)).then(function () {
+                        waitFor(conn, mine);
+                        forget(call);
+                        return true;
+                    });
+                });
+            }
+            dropPc();
+            return turnCreds().then(function (turn) {
+                still(mine);
+                var c = makePc(mine, video, stream, turn);
+                hangupSignal(c.createDataChannel('bye'), mine);
+                return c.createOffer().then(function (o) { return describe(c, o); }).then(function (offer) {
+                    still(mine);
+                    return place(offer, call);
+                }).then(function (id) {
+                    call.callId = id;
+                    if (mine !== attempt) { forget(call); still(mine); }
+                    conn = c;
+                    placed = Date.now();
+                    return false;
+                });
+            });
+        }
+        // второй собеседник ищет свежее предложение и отвечает на него
+        function listen() {
+            var query = '/rest/v1/calls?select=*&answer=is.null&student_id=eq.' + call.student +
+                (teacher() ? '&from_student=is.true' : '&from_student=is.false');
+            return api(query).then(function (rows) {
+                if (mine !== attempt) return true;
+                var found = rows.filter(function (r) { return r.call_id !== call.callId; })[0];
+                if (!found) return false;
+                dropPc();
+                return turnCreds().then(function (turn) {
+                    still(mine);
+                    var c = makePc(mine, video, stream, turn);
+                    c.ondatachannel = function (e) { hangupSignal(e.channel, mine); };
+                    return c.setRemoteDescription(JSON.parse(found.offer))
+                        .then(function () { return c.createAnswer(); })
+                        .then(function (a) { return describe(c, a); })
+                        .then(function (answer) {
+                            still(mine);
+                            if (!teacher()) return api('/rest/v1/rpc/answer_call', 'POST', { p_call_id: found.call_id, p_answer: answer });
+                            return api('/rest/v1/calls?answer=is.null&call_id=eq.' + found.call_id, 'PATCH', { answer: answer },
+                                { Prefer: 'return=representation' }).then(function (done) {
+                                if (!done.length) throw new Error('taken');
+                            });
+                        }).then(function () {
+                            call.callId = found.call_id;
+                            waitFor(c, mine);
+                            return true;
+                        });
+                });
+            });
+        }
+        poll(function () {
+            if (Date.now() - call.lostAt > RECOVER_MS) return giveUp();
+            if (navigator.onLine === false) { status('Нет интернета. Жду, чтобы продолжить звонок…'); return Promise.resolve(false); }
+            return call.outgoing ? redial() : listen();
+        });
+    }
+    window.addEventListener('offline', function () { lost(false); });
+    window.addEventListener('online', function () { if (current && current.recovering) lost(true); });
+
+
     // --- трафик ---
     function bytes(n) {
         return n < 1048576 ? Math.round(n / 1024) + ' КБ' : (n / 1048576).toFixed(1).replace('.', ',') + ' МБ';
@@ -344,7 +503,12 @@
         }).catch(function () {}); // пока не выполнен db/traffic.sql, журнала нет
     }
     function measure(conn, mine) {
-        if (stats) return;
+        if (stats) { // соединение собрано заново: счётчики продолжаются
+            current.connected = true;
+            clearInterval(meter);
+            meter = setInterval(function () { sample(conn, mine); }, 2000);
+            return;
+        }
         current.connected = true;
         var now = Date.now();
         stats = {
@@ -468,9 +632,15 @@
         clearTimeout(timer);
         clearTimeout(watchdog);
         clearInterval(meter);
+        clearTimeout(lossTimer);
         save();
         var written = record();
-        if (pc) pc.close();
+        var graceful = bye && bye.readyState === 'open', old = pc;
+        bye = null;
+        if (old) {
+            if (graceful) setTimeout(function () { old.close(); }, 300); // чтобы «bye» успел уйти
+            else old.close();
+        }
         if (stream) release(stream);
         pc = stream = current = stats = null;
         $('remote').srcObject = $('local').srcObject = null;
@@ -493,7 +663,9 @@
         if (hooks.ended) hooks.ended(peer, text);
     }
     function hangup() {
+        if (!current) return;
         forget(current);
+        goodbye(); // говорим собеседнику «bye», иначе он примет это за обрыв сети и будет восстанавливать звонок
         finish('Звонок завершён.');
     }
     function toggle(button, kind, word) {
@@ -591,6 +763,9 @@
         e.returnValue = '';
     });
 
+    // вкладку закрыли или перешли на другую страницу: собеседнику не нужно ждать восстановления связи
+    window.addEventListener('pagehide', goodbye);
+
     window.calls = {
         // events: minimized(student), ended(student, text), changed() — звонок начался или кончился
         init: function (profile, events) { me = profile; hooks = events; },
@@ -602,6 +777,7 @@
         // завершить без перехода в чат: перед другим звонком или выходом из кабинета
         drop: function () {
             if (!current) return Promise.resolve();
+            goodbye();
             var done = forget(current);
             return Promise.all([done, stop()]);
         },
