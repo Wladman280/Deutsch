@@ -10,6 +10,7 @@
     var current = null; // идущий вызов: { callId, student, name, video, outgoing }
     var relayState = ''; // '' ретранслятор отвечает, иначе причина, почему нет
     var watchdog = null;
+    var heavy = 0; // сколько файлов сейчас передаётся в чате: пока >0, видео экономит канал
     var bye = null, lossTimer = null; // служебный канал собеседника; отсчёт до начала восстановления
     var RECOVER_MS = 90000, ROUND_MS = 25000; // сколько всего держим попытки и сколько ждём один круг
     var ui = true, uiTimer = null; // видны ли кнопки поверх видео
@@ -85,6 +86,21 @@
     function why() {
         return 'Не удалось соединиться. ' + (relayState || 'Попробуйте другую сеть или Телемост.');
     }
+    // пока чат передаёт файлы, видео уходит с пониженным битрейтом, чтобы голос и картинка не рвались
+    var SLIM_BITRATE = 250000;
+    function shape() {
+        if (!pc || !pc.getSenders) return;
+        pc.getSenders().forEach(function (sender) {
+            if (!sender.track || sender.track.kind !== 'video' || !sender.getParameters) return;
+            var params = sender.getParameters();
+            if (!params.encodings || !params.encodings.length) params.encodings = [{}];
+            params.encodings.forEach(function (e) {
+                if (heavy) e.maxBitrate = SLIM_BITRATE;
+                else delete e.maxBitrate;
+            });
+            sender.setParameters(params).catch(function () {});
+        });
+    }
     // сетевое соединение; камера и микрофон (s) от него не зависят, поэтому при обрыве его можно собрать заново
     function makePc(mine, video, s, turn) {
         var config = { iceServers: turn ? ICE.concat([turn]) : ICE };
@@ -102,7 +118,7 @@
             var state = conn.connectionState, was = current && current.connected;
             $('callview').classList.toggle('live', state === 'connected' && video);
             setUi(true); // при любой смене состояния кнопки видны; в идущем видеозвонке спрячутся сами через 4 секунды
-            if (state === 'connected') { clearTimeout(watchdog); recovered(); status('Соединено.'); measure(conn, mine); }
+            if (state === 'connected') { clearTimeout(watchdog); recovered(); status('Соединено.'); measure(conn, mine); if (heavy) shape(); }
             // после первого соединения обрыв не конец звонка: пробуем восстановить
             else if (state === 'failed') { if (was) lost(true); else status(why()); }
             else if (state === 'disconnected') { if (was) lost(false); else status('Связь прервалась или собеседник вышел.'); }
@@ -633,6 +649,7 @@
         clearTimeout(watchdog);
         clearInterval(meter);
         clearTimeout(lossTimer);
+        heavy = 0;
         save();
         var written = record();
         var graceful = bye && bye.readyState === 'open', old = pc;
@@ -780,6 +797,12 @@
             goodbye();
             var done = forget(current);
             return Promise.all([done, stop()]);
+        },
+        // чат начал или закончил передачу файла: на это время видео экономит канал
+        load: function (on) {
+            var before = heavy;
+            heavy = Math.max(0, heavy + (on ? 1 : -1));
+            if (!heavy !== !before) shape();
         },
         // кто-то ещё звонит во время разговора: тихая строка без гудков
         waiting: function (text) { $('callwaiting').textContent = text; }
