@@ -178,7 +178,12 @@ video#local.mirror { transform: scaleX(-1); }
 /* ---------- звонок: на весь экран ---------- */
 body.call-full { overflow: hidden; }
 #callview { position: fixed; inset: 0; z-index: 50; display: flex; flex-direction: column; background: #080d11; }
-.call-top { display: flex; align-items: center; gap: 10px; padding: calc(8px + env(safe-area-inset-top)) 12px 8px; background: rgba(15,22,27,.96); }
+/* кнопки лежат поверх видео, а не рядом с ним: собеседник занимает весь экран */
+.call-top, .call-controls { position: absolute; z-index: 5; left: 0; right: 0; transition: opacity .2s ease, transform .2s ease; }
+.call-top { top: 0; display: flex; align-items: center; gap: 10px; padding: calc(8px + env(safe-area-inset-top)) 12px 24px; background: linear-gradient(rgba(0,0,0,.7), rgba(0,0,0,0)); text-shadow: 0 1px 3px rgba(0,0,0,.7); }
+/* как в WhatsApp: пока идёт видео, кнопки спрятаны, по нажатию на экран появляются */
+#callview.live:not(.ui):not(.mini) .call-top { opacity: 0; transform: translateY(-10px); pointer-events: none; }
+#callview.live:not(.ui):not(.mini) .call-controls { opacity: 0; transform: translateY(10px); pointer-events: none; }
 .call-top button { flex: none; padding: 8px 14px; background: #34434c; }
 .call-info { flex: 1; min-width: 0; display: flex; flex-direction: column; line-height: 1.25; }
 .call-info strong { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
@@ -186,17 +191,21 @@ body.call-full { overflow: hidden; }
 .call-info small:empty { display: none; }
 #callnet { display: none; }
 #callwaiting { color: #ffb27a; }
-#netinfo { position: absolute; z-index: 4; right: 12px; top: calc(64px + env(safe-area-inset-top)); max-width: calc(100% - 24px); margin: 0; padding: 10px 12px; font: 13px/1.5 Roboto, system-ui, sans-serif; white-space: pre-wrap; background: rgba(0,0,0,.8); border-radius: 10px; }
-.videos { position: relative; flex: 1; min-height: 0; width: 100%; display: flex; align-items: center; justify-content: center; overflow: hidden; }
-video#remote { display: block; width: 100%; height: 100%; object-fit: contain; background: #000; }
-video#local { position: absolute; z-index: 2; right: 14px; bottom: 14px; width: clamp(104px, 23vw, 190px); height: auto; aspect-ratio: 3 / 4; object-fit: cover; border: 1px solid rgba(255,255,255,.55); border-radius: 12px; background: #202a30; box-shadow: 0 4px 18px rgba(0,0,0,.4); }
+#netinfo { position: absolute; z-index: 6; right: 12px; top: calc(64px + env(safe-area-inset-top)); max-width: calc(100% - 24px); margin: 0; padding: 10px 12px; font: 13px/1.5 Roboto, system-ui, sans-serif; white-space: pre-wrap; background: rgba(0,0,0,.8); border-radius: 10px; }
+.videos { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; overflow: hidden; background: #000; }
+/* оба видео по умолчанию заполняют весь экран; маленьким становится то, что назначил call.js (класс pip) */
+.videos video { position: absolute; inset: 0; display: block; width: 100%; height: 100%; object-fit: cover; background: #000; }
+video#local { z-index: 1; }
+/* своё видео в 1,5 раза больше прежнего (было 104–190 px), его можно перетащить в любой угол, нажатие меняет экраны местами */
+#callview:not(.mini) video.pip { z-index: 2; inset: auto; width: clamp(156px, 34.5vw, 285px); height: auto; aspect-ratio: 3 / 4; border: 1px solid rgba(255,255,255,.55); border-radius: 14px; background: #202a30; box-shadow: 0 4px 18px rgba(0,0,0,.45); cursor: grab; touch-action: none; user-select: none; -webkit-user-select: none; transition: left .25s ease, top .25s ease; }
+#callview:not(.mini) video.pip.dragging { cursor: grabbing; transition: none; }
 video#local.mirror { transform: scaleX(-1); }
 .videos.audio::before { content: "📞"; font-size: clamp(64px, 15vw, 112px); }
 .videos.audio video { position: absolute; width: 1px; height: 1px; opacity: 0; border: 0; }
 .videos.audio video#local { display: none; }
 .videos.audio video#remote[controls] { bottom: 14px; width: 260px; height: 48px; opacity: 1; }
-.call-controls { flex: none; display: flex; align-items: center; justify-content: center; gap: clamp(8px, 2vw, 18px); width: 100%; padding: 12px 14px calc(12px + env(safe-area-inset-bottom)); background: rgba(15,22,27,.96); }
-.call-controls .call-control { flex: 1 1 0; min-width: 0; max-width: 190px; min-height: 48px; padding: 9px 10px; border-radius: 12px; font-size: clamp(12px, 2.8vw, 15px); line-height: 1.2; font-weight: 700; overflow-wrap: anywhere; background: #34434c; box-shadow: none; }
+.call-controls { bottom: 0; display: flex; align-items: center; justify-content: center; gap: clamp(8px, 2vw, 18px); padding: 28px 14px calc(12px + env(safe-area-inset-bottom)); background: linear-gradient(rgba(0,0,0,0), rgba(0,0,0,.75)); }
+.call-controls .call-control { flex: 1 1 0; min-width: 0; max-width: 190px; min-height: 48px; padding: 9px 10px; border-radius: 12px; font-size: clamp(12px, 2.8vw, 15px); line-height: 1.2; font-weight: 700; overflow-wrap: anywhere; background: rgba(52,67,76,.9); box-shadow: none; }
 .call-controls .call-control.hang { background: #d92d4b; }
 @media (max-width: 520px) {
   .call-controls { flex-wrap: wrap; }
@@ -208,7 +217,7 @@ video#local.mirror { transform: scaleX(-1); }
 .mini .call-controls, .mini #callback, .mini #netbtn, .mini #netinfo, .mini #callnet, .mini video#local { display: none !important; }
 .mini video#remote { object-fit: cover; }
 /* имя и состояние поверх экрана — только пока видео собеседника ещё нет */
-.mini .call-top { position: absolute; z-index: 3; left: 0; right: 0; bottom: 0; padding: 4px 6px; text-align: center; background: rgba(0,0,0,.6); }
+.mini .call-top { position: absolute; z-index: 3; left: 0; right: 0; top: auto; bottom: 0; padding: 4px 6px; text-align: center; background: rgba(0,0,0,.6); }
 .mini.live .call-top { display: none; }
 .mini .call-info { line-height: 1.2; }
 .mini .call-info strong { font-size: 13px; }

@@ -10,6 +10,9 @@
     var current = null; // идущий вызов: { callId, student, name, video, outgoing }
     var relayState = ''; // '' ретранслятор отвечает, иначе причина, почему нет
     var watchdog = null;
+    var ui = true, uiTimer = null; // видны ли кнопки поверх видео
+    var swapped = false; // true: на весь экран я, а собеседник в маленьком окне
+    var pipSpot = { x: 1, y: 1 }, pipDrag = null, pipMoved = false, PIP_EDGE = 14; // угол маленького окна: 0 левый/верхний, 1 правый/нижний
     var meter = null, stats = null; // замер трафика идущего звонка
     // ?relay=1: проверка, что звонок идёт через TURN (читаем сразу, потом адрес меняется)
     var forceRelay = new URLSearchParams(location.search).get('relay') === '1';
@@ -99,6 +102,10 @@
         document.querySelector('.videos').classList.toggle('audio', !video);
         $('callview').classList.toggle('voice', !video);
         $('callview').classList.remove('live');
+        swapped = false;
+        pipSpot = { x: 1, y: 1 };
+        $('callview').classList.remove('swapped');
+        setUi(true);
         status('Разрешите доступ к ' + (video ? 'камере и микрофону…' : 'микрофону…'));
         // пароль ретранслятора (TURN) выдаёт база; без него пробуем соединиться напрямую
         var relay = api('/rest/v1/rpc/turn_credentials', 'POST', {}).catch(function () { return null; });
@@ -111,6 +118,7 @@
             stream = s;
             $('local').srcObject = s;
             $('local').play().catch(function () {});
+            placePip();
             offerFlip(mine);
             relayState = turn ? '' : 'Сервер-ретранслятор (TURN) не настроен в базе: сообщите администратору.';
             var config = { iceServers: turn ? ICE.concat([turn]) : ICE };
@@ -127,6 +135,7 @@
                 if (mine !== attempt) return;
                 var state = this.connectionState;
                 $('callview').classList.toggle('live', state === 'connected' && video);
+                setUi(true); // при любой смене состояния кнопки видны; в идущем видеозвонке спрячутся сами через 4 секунды
                 if (state === 'connected') { clearTimeout(watchdog); status('Соединено.'); measure(this, mine); }
                 else if (state === 'failed') status(why());
                 else if (state === 'disconnected') status('Связь прервалась или собеседник вышел.');
@@ -398,13 +407,57 @@
         $('callview').classList.remove('mini');
         $('callview').style.left = $('callview').style.top = '';
     }
+    // кнопки и шапка поверх видео: по нажатию на экран появляются, через 4 секунды прячутся (только в идущем видеозвонке)
+    function setUi(on) {
+        clearTimeout(uiTimer);
+        ui = on;
+        $('callview').classList.toggle('ui', on);
+        if (on && $('callview').classList.contains('live') && !$('callview').classList.contains('mini')) {
+            uiTimer = setTimeout(function () { setUi(false); }, 4000);
+        }
+        placePip();
+    }
+    // маленькое окно: своё видео (или собеседника, если экраны поменяли местами) в одном из четырёх углов
+    function placePip() {
+        var view = $('callview'), videos = document.querySelector('.videos');
+        var local = $('local'), remote = $('remote');
+        var alone = view.hidden || view.classList.contains('mini') || view.classList.contains('voice') ||
+            !stream || !stream.getVideoTracks().length;
+        var pip = swapped ? remote : local, other = swapped ? local : remote;
+        other.classList.remove('pip');
+        other.style.left = other.style.top = '';
+        if (alone) {
+            pip.classList.remove('pip');
+            pip.style.left = pip.style.top = '';
+            return;
+        }
+        pip.classList.add('pip');
+        var top = document.querySelector('.call-top'), bar = document.querySelector('.call-controls');
+        // пока кнопки видны, окно держится от них подальше; когда спрятаны, остаётся только отступ под вырез и полосу жестов
+        var insetTop = ui ? top.offsetHeight : parseFloat(getComputedStyle(top).paddingTop) || 0;
+        var insetBottom = ui ? bar.offsetHeight : parseFloat(getComputedStyle(bar).paddingBottom) || 0;
+        var minTop = insetTop + PIP_EDGE, minLeft = PIP_EDGE;
+        var maxLeft = videos.clientWidth - pip.offsetWidth - PIP_EDGE;
+        var maxTop = videos.clientHeight - pip.offsetHeight - PIP_EDGE - insetBottom;
+        pip.style.left = Math.max(minLeft, pipSpot.x ? maxLeft : minLeft) + 'px';
+        pip.style.top = Math.max(minTop, pipSpot.y ? maxTop : minTop) + 'px';
+    }
+    // нажатие на маленькое окно меняет экраны местами, как в WhatsApp
+    function swap() {
+        swapped = !swapped;
+        $('callview').classList.toggle('swapped', swapped);
+        placePip();
+    }
     function expand() {
         undock();
         document.body.classList.add('call-full');
+        setUi(true);
     }
     function minimize() {
         if (!current) return;
         $('callview').classList.add('mini');
+        clearTimeout(uiTimer);
+        placePip();
         $('netinfo').hidden = true;
         document.body.classList.remove('call-full');
         if (hooks.minimized) hooks.minimized(current.student);
@@ -425,6 +478,10 @@
         $('flip').hidden = true;
         $('callview').hidden = true;
         undock();
+        clearTimeout(uiTimer);
+        swapped = false;
+        $('callview').classList.remove('swapped', 'ui', 'live');
+        placePip();
         document.body.classList.remove('call-full');
         if (hooks.changed) hooks.changed();
         return written;
@@ -454,7 +511,48 @@
     $('netbtn').onclick = function () { $('netinfo').hidden = !$('netinfo').hidden; };
     // нажатие на свёрнутый звонок разворачивает его, а перетаскивание двигает
     $('callview').addEventListener('click', function (e) {
-        if (this.classList.contains('mini') && !dragged && !e.target.closest('button')) expand();
+        if (this.classList.contains('mini')) {
+            if (!dragged && !e.target.closest('button')) expand();
+            return;
+        }
+        if (pipMoved || e.target.closest('button, pre, .call-top, .call-controls')) return;
+        if (e.target.classList.contains('pip')) return swap();
+        // в видеозвонке нажатие на экран показывает или прячет кнопки; пока связи нет, они всегда на месте
+        if (this.classList.contains('live')) setUi(!ui);
+    });
+    // перетаскивание маленького окна: отпустили — оно прилипает к ближайшему углу
+    var videos = document.querySelector('.videos');
+    videos.addEventListener('pointerdown', function (e) {
+        pipMoved = false;
+        if (!e.target.classList.contains('pip') || e.button) return;
+        pipDrag = { id: e.pointerId, x: e.clientX, y: e.clientY, left: e.target.offsetLeft, top: e.target.offsetTop, el: e.target };
+    });
+    videos.addEventListener('pointermove', function (e) {
+        if (!pipDrag || e.pointerId !== pipDrag.id) return;
+        var dx = e.clientX - pipDrag.x, dy = e.clientY - pipDrag.y;
+        if (!pipMoved && Math.abs(dx) + Math.abs(dy) < 8) return; // дрожание пальца — это ещё нажатие
+        var el = pipDrag.el;
+        if (!pipMoved) {
+            el.setPointerCapture(e.pointerId);
+            el.classList.add('dragging');
+        }
+        pipMoved = true;
+        el.style.left = Math.min(videos.clientWidth - el.offsetWidth, Math.max(0, pipDrag.left + dx)) + 'px';
+        el.style.top = Math.min(videos.clientHeight - el.offsetHeight, Math.max(0, pipDrag.top + dy)) + 'px';
+    });
+    ['pointerup', 'pointercancel'].forEach(function (type) {
+        videos.addEventListener(type, function () {
+            if (!pipDrag) return;
+            var el = pipDrag.el;
+            pipDrag = null;
+            el.classList.remove('dragging');
+            if (!pipMoved) return;
+            pipSpot = {
+                x: el.offsetLeft + el.offsetWidth / 2 > videos.clientWidth / 2 ? 1 : 0,
+                y: el.offsetTop + el.offsetHeight / 2 > videos.clientHeight / 2 ? 1 : 0
+            };
+            placePip();
+        });
     });
     $('callview').addEventListener('pointerdown', function (e) {
         dragged = false;
@@ -479,13 +577,13 @@
     $('callview').addEventListener('mousedown', function (e) {
         if (this.classList.contains('mini')) e.preventDefault();
     });
-    window.addEventListener('resize', dock);
+    window.addEventListener('resize', function () { dock(); placePip(); });
     if (window.visualViewport) {
         window.visualViewport.addEventListener('resize', dock);
         window.visualViewport.addEventListener('scroll', dock);
     }
     // окно меняет высоту, когда появляются время и строки состояния
-    if (window.ResizeObserver) new ResizeObserver(dock).observe($('callview'));
+    if (window.ResizeObserver) new ResizeObserver(function () { dock(); placePip(); }).observe($('callview'));
     // случайное закрытие или переход на другую страницу оборвали бы разговор
     window.addEventListener('beforeunload', function (e) {
         if (!current) return;
