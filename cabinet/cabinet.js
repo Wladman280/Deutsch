@@ -1130,7 +1130,9 @@
         return rest('calls?select=*&answer=is.null' + (teacher() ? '&from_student=is.true' + fresh : '&student_id=eq.' + me.id)).then(function (rows) {
             var busy = calls.active();
             call = rows.filter(function (c) {
-                return (teacher() || !c.from_student) && !(busy && c.call_id === busy.callId);
+                // предложение того же собеседника во время восстановления связи принимает сам звонок, это не новый вызов
+                var same = busy && (c.call_id === busy.callId || (busy.recovering && c.student_id === busy.student));
+                return (teacher() || !c.from_student) && !same;
             })[0] || null;
             $('ring').hidden = !call;
             if (!call) { rung = ''; calls.waiting(''); return; }
