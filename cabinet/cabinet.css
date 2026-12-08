@@ -240,3 +240,88 @@ video#local.mirror { transform: scaleX(-1); }
 .day-traffic summary { cursor: pointer; }
 .day-traffic summary strong { color: #f78536; }
 .call-item { margin: 10px 0 0 6px; padding-left: 10px; border-left: 2px solid rgba(247,133,54,.6); }
+
+/* ========== оформление в стиле сайта: тёмно-синий, золото, тени ========== */
+@font-face { font-family: 'Fira'; src: url('../fonts/fira-400.woff') format('woff'); font-weight: 400; font-display: swap; }
+@font-face { font-family: 'Fira'; src: url('../fonts/fira-600.woff') format('woff'); font-weight: 600 700; font-display: swap; }
+@font-face { font-family: 'Fira'; src: url('../fonts/fira-800.woff') format('woff'); font-weight: 800 900; font-display: swap; }
+:root {
+  --ink: #101a45; --text: #29304f; --night: #0d1537; --panel: #f9faff; --soft: #d3dbf5; --line: #c3cbe4;
+  --blue: #2a48b8; --gold: linear-gradient(135deg, #ffd45a, #eda514);
+  --navy: linear-gradient(145deg, #1d2c6b, #0d1537 75%);
+  --lift: 0 2px 4px rgba(10,17,48,.14), 0 16px 34px -14px rgba(10,17,48,.42);
+  --lift-s: 0 1px 2px rgba(10,17,48,.12), 0 8px 18px -8px rgba(10,17,48,.38);
+}
+body { font-family: 'Fira', system-ui, sans-serif; color: var(--text); background: #b9c1da linear-gradient(180deg, #a9b2d0, #c3cbe1 700px) no-repeat; min-height: 100vh; }
+h2, h3, strong { color: var(--ink); }
+h2 { font-weight: 800; line-height: 1.2; }
+:focus-visible { outline: 3px solid var(--blue); outline-offset: 2px; }
+
+/* шапка */
+header { background: var(--night); box-shadow: 0 8px 24px -10px rgba(10,17,48,.6); position: relative; z-index: 2; }
+header a { color: #ffcb45; text-transform: none; }
+header button { background: rgba(255,255,255,.12); }
+
+/* кнопки */
+button, a.button { background: var(--navy); color: #fff; font-weight: 600; box-shadow: var(--lift-s); }
+a.button:hover { color: #fff; }
+nav button { background: var(--panel); color: var(--ink); }
+nav button[aria-current] { background: var(--gold); color: var(--night); }
+button.plain { background: #fff; color: var(--ink); border: 1px solid var(--line); }
+header button, header button.plain { box-shadow: none; }
+
+/* панели и формы */
+.card { background: var(--panel); border-radius: 20px; box-shadow: var(--lift); padding: 18px; }
+.card h3 { color: var(--ink); font-weight: 800; }
+.card.ring, .ring { border: 3px solid #eda514; }
+.narrow { padding: 28px 24px; }
+.narrow button { width: 100%; background: var(--gold); color: var(--night); padding: 13px 16px; }
+label { color: var(--ink); font-weight: 600; }
+input, textarea, select { color: var(--ink); background: #fff; border: 1px solid var(--line); border-radius: 12px; font-weight: 400; }
+#view > div > label { display: block; margin-top: 14px; }
+.link, #view a:not(.button) { color: var(--blue); }
+
+/* главная кабинета */
+.home button { padding: 30px 12px; background: var(--panel); color: var(--ink); border-radius: 20px; border-bottom: 4px solid var(--soft); font-size: 18px; box-shadow: var(--lift); }
+.home button:first-child { background: var(--gold); color: var(--night); border-bottom-color: #c98a0a; }
+.home button:hover { transform: translateY(-2px); }
+
+/* чат */
+.contacts { background: var(--panel); border-right: 1px solid var(--line); }
+.contacts button { background: none; color: var(--ink); box-shadow: none; border-bottom-color: var(--line); }
+.contacts button[aria-current] { background: var(--soft); box-shadow: inset 4px 0 0 #eda514; }
+.dialog { background: #dde2f1; }
+.bar { background: var(--panel); box-shadow: 0 6px 14px -10px rgba(10,17,48,.5); position: relative; z-index: 1; }
+button.icon { background: #fff; color: var(--ink); border: 1px solid var(--line); }
+button.icon.send { background: var(--gold); color: var(--night); border: 0; }
+button.icon.go { background-color: #16a34a; border: 0; }
+.composer { background: var(--panel); border-top: 1px solid var(--line); }
+.day { background: var(--panel); color: var(--ink); box-shadow: var(--lift-s); }
+.msg { background: #fff; color: var(--text); box-shadow: var(--lift-s); border-radius: 18px 18px 18px 4px; }
+.msg.mine { background: var(--navy); color: #fff; border-radius: 18px 18px 4px 18px; }
+#view .msg.mine a:not(.button) { color: #ffd45a; }
+button.more { background: none; color: inherit; box-shadow: none; }
+button.file { background: var(--soft); color: var(--ink); }
+.actions button.plain { color: var(--ink); }
+.editing { background: #ffe7a6; color: var(--night); }
+.presence.on { color: #137a38; }
+.presence.busy { color: #9a5800; }
+.badge { color: #fff; background: #d92d4b; }
+
+/* ученики, задания, трафик */
+.student-card-toggle, .student-card-toggle:hover { background: none; color: var(--text); box-shadow: none; }
+.student-edit, .counter, .day-traffic { border-color: var(--line); }
+.day-traffic summary strong { color: var(--ink); }
+.call-item { border-left-color: #eda514; }
+
+/* входящий вызов и звонок: цвета ответить и отклонить остаются */
+button.go, a.button.go { background: #16a34a; }
+button.hang { background: #e11d48; }
+.call-info strong { color: #fff; }
+.call-top button { background: rgba(29,44,107,.9); }
+.call-controls .call-control { background: rgba(29,44,107,.9); }
+.call-controls .call-control.hang { background: #d92d4b; }
+#netinfo { color: #fff; }
+#callview { color: #fff; }
+.card .card { margin: 12px 0 0; padding: 12px 0 0; background: none; box-shadow: none; border-top: 1px solid var(--line); border-radius: 0; }
+.narrow h2 { margin-top: 0; }
