@@ -50,7 +50,9 @@ a:focus-visible, button:focus-visible, summary:focus-visible, input:focus-visibl
 .home-page > .row > .skill-home, .home-page > .row > .offer { grid-column: 1 / -1; }
 
 .home-details > h1, .home-details > h2, .home-details > .medium { flex: 0 0 100%; }
-.home-details h1 { margin: 0; font-size: clamp(36px, 5vw, 64px); line-height: 1.02; letter-spacing: -.025em; }
+.home-details h1 { margin: 0; font-size: clamp(36px, 6vw, 80px); line-height: .98; letter-spacing: -.025em; }
+.home-details h1 br { display: none; }
+.home-details h1 span { display: block; margin-bottom: 14px; font-size: 22px; font-weight: 400; letter-spacing: 0; color: var(--text); }
 .home-details h2 { margin: 22px 0 0; font-size: 22px; font-weight: 600; color: var(--blue); }
 .home-details hr { display: none; }
 .home-details .medium { max-width: 54ch; margin: 14px 0 6px; font-size: 18px; }
@@ -241,6 +243,7 @@ body { background: #b9c1da linear-gradient(180deg, #a9b2d0, #c3cbe1 700px) no-re
 /* главный экран */
 .home-page > .row > .home-details { background: var(--navy); box-shadow: var(--lift); }
 .home-details h1 { color: #fff; text-shadow: 0 4px 18px rgba(0, 0, 0, .35); }
+.home-details h1 span { color: #c4ccee; }
 .home-details h2 { color: #ffcb45; }
 .home-details .medium { color: #dbe0f6; }
 .home-details .cta:link, .home-details .cta:visited { background: var(--gold); border-color: transparent; background-origin: border-box; color: var(--night); box-shadow: 0 12px 26px -10px rgba(245, 189, 44, .65); }
