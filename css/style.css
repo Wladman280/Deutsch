@@ -50,13 +50,15 @@ a:focus-visible, button:focus-visible, summary:focus-visible, input:focus-visibl
 .home-page > .row > .skill-home, .home-page > .row > .offer { grid-column: 1 / -1; }
 
 .home-details > h1, .home-details > h2, .home-details > .medium { flex: 0 0 100%; }
-.home-details h1 { margin: 0; font-size: clamp(36px, 6vw, 80px); line-height: .98; letter-spacing: -.025em; }
-.home-details h1 br { display: none; }
-.home-details h1 span { display: block; margin-bottom: 14px; font-size: 22px; font-weight: 400; letter-spacing: 0; color: var(--text); }
+.home-details h1 { margin: 0; font-size: clamp(36px, 5vw, 64px); line-height: 1.02; letter-spacing: -.025em; }
 .home-details h2 { margin: 22px 0 0; font-size: 22px; font-weight: 600; color: var(--blue); }
 .home-details hr { display: none; }
 .home-details .medium { max-width: 54ch; margin: 14px 0 6px; font-size: 18px; }
-.home-details .medium i { font-style: normal; }
+.home-details .medium b { display: block; margin-top: 6px; font-weight: 600; }
+.mail-line { flex: 0 0 100%; margin: 16px 0 0; font-size: 15px; color: #c4ccee; }
+.mail-line a { display: inline-block; padding: 11px 0; color: #fff; text-decoration: underline; }
+.mail-line button { min-height: 44px; margin-left: 8px; padding: 0 16px; border: 1px solid rgba(255, 255, 255, .45); border-radius: 30px; background: transparent; color: #fff; }
+html:not(.js) #mail-copy { display: none; }
 .social { display: flex; gap: 10px; margin: 0; padding: 0; list-style: none; }
 .home-details .social { display: none; }
 
@@ -170,10 +172,13 @@ summary::-webkit-details-marker { display: none; }
 /* ---------- планшеты и телефоны ---------- */
 @media (max-width: 991px) {
     .logo { width: 100%; font-size: 18px; }
-    .nav-toggle { display: block; flex: none; }
-    .navigation-area { display: none; width: 100%; }
-    .navigation-area.open { display: block; }
+    .js .nav-toggle { display: block; flex: none; }
+    .navigation-area { width: 100%; }
+    .js .navigation-area { display: none; }
+    .js .navigation-area.open { display: block; }
     .navigation-area ul { display: block; border-radius: 20px; }
+    /* без скрипта меню всегда открыто и не должно закрывать экран */
+    html:not(.js) .header-area { position: static; }
     .navigation-area a { padding: 12px 18px; }
     .home-page > .row { grid-template-columns: minmax(0, 1fr); }
     .home-page > .row > .home-details { grid-area: auto; order: -1; padding: 28px 22px; }
@@ -236,7 +241,6 @@ body { background: #b9c1da linear-gradient(180deg, #a9b2d0, #c3cbe1 700px) no-re
 /* главный экран */
 .home-page > .row > .home-details { background: var(--navy); box-shadow: var(--lift); }
 .home-details h1 { color: #fff; text-shadow: 0 4px 18px rgba(0, 0, 0, .35); }
-.home-details h1 span { color: #c4ccee; }
 .home-details h2 { color: #ffcb45; }
 .home-details .medium { color: #dbe0f6; }
 .home-details .cta:link, .home-details .cta:visited { background: var(--gold); border-color: transparent; background-origin: border-box; color: var(--night); box-shadow: 0 12px 26px -10px rgba(245, 189, 44, .65); }

@@ -1,7 +1,18 @@
 (function ($) {
     "use strict";
     $(function () {
-        $('#tab-container').easytabs({ updateHash: false });
+        var calm = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+        $('#tab-container').easytabs({ updateHash: false, animate: !calm });
+
+        // адрес почты: на случай, если почтовая программа не настроена
+        $('#mail-copy').on('click', function () {
+            var status = $('#mail-status');
+            var failed = function () { status.text('Выделите адрес и скопируйте вручную.'); };
+            if (!navigator.clipboard) return failed();
+            navigator.clipboard.writeText('delanguage29@mail.ru').then(function () {
+                status.text('Адрес скопирован.');
+            }, failed);
+        });
 
         var nav = $('.navigation-area'), toggle = $('.nav-toggle');
         function setMenu(open) {
