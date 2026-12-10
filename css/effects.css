@@ -1,0 +1,100 @@
+/* Тёмная тема, 3D и интерактив. Подключается после style.css */
+
+/* ---------- переключатель темы ---------- */
+.header-outer { position: relative; }
+.navigation-area { margin-left: auto; }
+.theme-toggle { flex: none; width: 44px; height: 44px; padding: 0; border: 0; border-radius: 50%; background: rgba(255, 255, 255, .12); font-size: 20px; line-height: 44px; }
+.theme-toggle::before { content: "🌙"; }
+[data-theme="dark"] .theme-toggle::before { content: "☀️"; }
+html:not(.js) .theme-toggle { display: none; }
+
+/* ---------- счётчик ---------- */
+.score { display: inline-block; min-width: 2ch; margin-left: 4px; color: #ffcb45; font-size: 44px; font-weight: 800; line-height: 1; font-variant-numeric: tabular-nums; vertical-align: -5px; }
+
+/* ---------- объёмная лестница ---------- */
+.skill-home-solid { --d: 14px; column-gap: 24px; }
+.skill-home-solid > .col-md-3:nth-child(n+2) { position: relative; border-radius: 0; box-shadow: 0 22px 26px -14px rgba(0, 0, 0, .75); }
+.skill-home-solid > .col-md-3:nth-child(n+2)::before,
+.skill-home-solid > .col-md-3:nth-child(n+2)::after { content: ""; display: block; position: absolute; background: var(--face); }
+.skill-home-solid > .col-md-3:nth-child(n+2)::before { left: 0; bottom: 100%; width: 100%; height: var(--d); transform-origin: bottom; transform: skewX(-45deg); filter: brightness(1.12); }
+.skill-home-solid > .col-md-3:nth-child(n+2)::after { top: 0; left: 100%; width: var(--d); height: 100%; transform-origin: left; transform: skewY(-45deg); filter: brightness(.68); }
+.skill-home-solid > .col-md-3:nth-child(2) { --face: #d3daf3; }
+.skill-home-solid > .col-md-3:nth-child(3) { --face: #99acef; }
+.skill-home-solid > .col-md-3:nth-child(4) { --face: #f7bd2b; }
+/* ступени вырастают, когда до них долистали */
+.fx .skill-home-solid > .col-md-3:nth-child(n+2) { transform-origin: bottom; transform: translateY(40px) scaleY(.3); opacity: 0; transition: transform .6s cubic-bezier(.2, 1.3, .4, 1), opacity .4s; }
+.fx .skill-home-solid.in > .col-md-3:nth-child(n+2) { transform: none; opacity: 1; }
+.fx .skill-home-solid > .col-md-3:nth-child(3) { transition-delay: .18s; }
+.fx .skill-home-solid > .col-md-3:nth-child(4) { transition-delay: .36s; }
+
+/* ---------- наклон за мышью ---------- */
+.tilting { position: relative; will-change: transform; }
+.tilting::after { content: ""; position: absolute; inset: 0; border-radius: inherit; pointer-events: none; background: radial-gradient(circle at var(--mx) var(--my), rgba(255, 255, 255, .28), transparent 55%); }
+
+/* ---------- карточки-перевёртыши ---------- */
+.home-page > .row > .words, .home-page > .row > .penrose { grid-column: 1 / -1; padding: 36px; background: var(--white); border-radius: var(--r); box-shadow: var(--lift); }
+.words h2, .penrose h2 { margin: 0 0 8px; font-size: 34px; }
+.word-list { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px; margin: 20px 0 0; padding: 0; list-style: none; }
+.flip { display: block; width: 100%; height: 100%; padding: 0; border: 0; background: none; perspective: 800px; }
+.flip-inner { display: grid; height: 100%; min-height: 140px; transform-style: preserve-3d; transition: transform .55s; }
+.flip-front, .flip-back { grid-area: 1 / 1; display: flex; flex-direction: column; align-items: center; justify-content: center; min-width: 0; padding: 14px; border-radius: 18px; box-shadow: var(--lift-s); font-weight: 800; font-size: clamp(16px, 1.8vw, 21px); line-height: 1.25; -webkit-backface-visibility: hidden; backface-visibility: hidden; }
+.flip-front { background: var(--navy); color: #fff; }
+.flip-front small { color: #ffcb45; font-size: 15px; font-weight: 400; }
+.flip-back { background: var(--gold); color: #0d1537; transform: rotateY(180deg); }
+.flip-back small { margin-top: 6px; font-size: 13px; font-weight: 400; }
+.flip[aria-pressed="true"] .flip-inner { transform: rotateY(180deg); }
+
+/* ---------- лестница Пенроуза ---------- */
+.home-page > .row > .penrose { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 24px; align-items: center; }
+.penrose svg { display: block; width: 100%; max-width: 440px; justify-self: center; }
+.penrose polygon { stroke: #0d1537; stroke-width: .035; stroke-linejoin: round; }
+.penrose .top { fill: #ffd45a; }
+.penrose .left { fill: #5a73cf; }
+.penrose .right { fill: #24367f; }
+.penrose circle { fill: #fff; stroke: #0d1537; stroke-width: .07; }
+
+/* ---------- тёмная тема ---------- */
+[data-theme="dark"] {
+    color-scheme: dark;
+    --ink: #eef1ff;
+    --text: #c9d0ec;
+    --white: #151d3f;
+    --paper: #1d2750;
+    --soft: #27346a;
+    --line: #34417a;
+    --blue: #93abff;
+    --lift: 0 2px 4px rgba(0, 0, 0, .4), 0 18px 40px -12px rgba(0, 0, 0, .75);
+    --lift-s: 0 1px 2px rgba(0, 0, 0, .4), 0 8px 18px -8px rgba(0, 0, 0, .7);
+}
+[data-theme="dark"] body { background: #070b1d; }
+[data-theme="dark"] .offer-list li:not(:hover), [data-theme="dark"] .offer-list li:hover,
+[data-theme="dark"] .skill-area, [data-theme="dark"] .review-form form,
+[data-theme="dark"] .review .card, [data-theme="dark"] .more-info > summary { background-color: var(--paper); }
+[data-theme="dark"] .review:nth-child(3n+2) .card { background-color: var(--soft); }
+[data-theme="dark"] ol.offer-list li { border-top-color: #93abff; }
+[data-theme="dark"] ol.offer-list li:last-child { border-top-color: var(--marker); }
+/* на золотых и светлых плашках текст остаётся тёмным */
+[data-theme="dark"] .skill-home-solid > .col-md-3:nth-child(n+2) :is(h3, p, .icons),
+[data-theme="dark"] .home-profile-quick, [data-theme="dark"] .home-profile-quick h4,
+[data-theme="dark"] .social a { color: #101a45; }
+[data-theme="dark"] ::selection { color: #101a45; }
+[data-theme="dark"] .skill-home-solid h2 { color: #fff; }
+[data-theme="dark"] .home-page > .row > .home-profile img { filter: brightness(.88); }
+
+@media (max-width: 991px) {
+    .theme-toggle { position: absolute; top: 0; right: 0; }
+    .logo { padding-right: 52px; font-size: 17px; }
+    .navigation-area { margin-left: 0; }
+    .skill-home-solid { --d: 9px; row-gap: 20px; }
+    .skill-home-solid > .col-md-3:nth-child(2) { width: 76%; }
+    .skill-home-solid > .col-md-3:nth-child(3) { width: 86%; }
+    .skill-home-solid > .col-md-3:nth-child(4) { width: 96%; }
+    .word-list { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+    .home-page > .row > .words, .home-page > .row > .penrose { padding: 28px 18px; }
+    .home-page > .row > .penrose { grid-template-columns: minmax(0, 1fr); }
+}
+@media (max-width: 380px) {
+    .logo > span::before { display: none; }
+    .logo { font-size: 15px; }
+    .flip-front, .flip-back { padding: 8px; font-size: 14px; }
+}
