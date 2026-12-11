@@ -324,3 +324,7 @@ ol.offer-list li:last-child { border-top-color: var(--marker); }
     .coin { width: 28px; height: 28px; }
     .coin b::before { inset: 5px; }
 }
+/* на телефоне и планшете девиз стоит внизу фото, чтобы не закрывать лицо */
+@media (max-width: 991px) {
+    .photo-motto { top: auto; bottom: 104px; font-size: 14px; }
+}
