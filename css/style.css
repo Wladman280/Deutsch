@@ -47,7 +47,7 @@ a:focus-visible, button:focus-visible, summary:focus-visible, input:focus-visibl
 .home-page > .row > div { width: auto; float: none; margin: 0; padding: 0; }
 .home-page > .row > .home-details { grid-area: 1 / 1; align-self: stretch; display: flex; flex-wrap: wrap; align-content: center; align-items: center; padding: 48px 56px; background: var(--white); border-radius: var(--r); }
 .home-page > .row > .home-profile { grid-area: 1 / 2; position: relative; display: flex; flex-direction: column; }
-.home-page > .row > .skill-home, .home-page > .row > .offer { grid-column: 1 / -1; }
+.home-page > .row > .philosophy, .home-page > .row > .skill-home, .home-page > .row > .offer { grid-column: 1 / -1; }
 
 .home-details > h1, .home-details > h2, .home-details > .medium { flex: 0 0 100%; }
 .home-details h1 { margin: 0; font-size: clamp(36px, 6vw, 80px); line-height: .98; letter-spacing: -.025em; }
@@ -82,17 +82,16 @@ html:not(.js) #mail-copy { display: none; }
 .skill-home-solid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; align-items: end; padding: 36px; background: var(--ink); border-radius: var(--r); }
 .skill-home-solid::before, .skill-home-solid::after { display: none; }
 .skill-home-solid > .col-md-3 { width: auto; float: none; padding: 22px; border-radius: 18px; text-align: left; }
-.skill-home-solid > .col-md-3:first-child { align-self: start; padding: 0; }
+.skill-home-solid > .col-md-3:first-child { grid-column: 1 / -1; padding: 0; }
 .skill-home-solid h2 { margin: 0; color: var(--white); font-size: clamp(28px, 3.4vw, 44px); }
-.skill-home-solid h2 span { display: block; }
 .skill-home-solid > .col-md-3:nth-child(n+2) { display: flex; flex-direction: column; justify-content: space-between; background: var(--soft); }
 .skill-home-solid > .col-md-3:nth-child(2) { min-height: 180px; }
 .skill-home-solid > .col-md-3:nth-child(3) { min-height: 230px; background: #b7c6fa; }
-.skill-home-solid > .col-md-3:nth-child(4) { min-height: 280px; background: var(--marker); }
+.skill-home-solid > .col-md-3:nth-child(4) { min-height: 280px; background: #8ea3ee; }
+.skill-home-solid > .col-md-3:nth-child(5) { min-height: 330px; background: var(--marker); }
 .skill-home .icons { font-size: 22px; color: var(--ink); }
-.skill-home h3 { margin: auto 0 4px; font-size: clamp(22px, 2.6vw, 34px); }
-.skill-home p { margin: 0; color: var(--ink); font-size: 15px; line-height: 1.35; text-transform: lowercase; }
-.skill-home p::first-letter { text-transform: uppercase; }
+.skill-home h3 { margin: auto 0 4px; font-size: clamp(20px, 2vw, 26px); }
+.skill-home p { margin: 0; color: var(--ink); font-size: 15px; line-height: 1.35; }
 
 /* ---------- условия и шаги ---------- */
 .home-page > .row > .offer { padding: 44px 36px 36px; background: var(--white); border-radius: var(--r); }
@@ -165,8 +164,6 @@ summary::-webkit-details-marker { display: none; }
 .reviews-error { text-align: center; }
 
 /* ---------- контакты ---------- */
-.profile-middle-content.row .contact-map { height: 380px; margin: 0 0 24px; }
-.contact-map iframe { display: block; height: 100%; border-radius: 18px; background: var(--soft); }
 .contact-adress { text-align: center; }
 .contact-adress h3 { margin: 0 0 10px; font-size: 26px; }
 .contact-adress p { margin: 0; }
@@ -188,12 +185,12 @@ summary::-webkit-details-marker { display: none; }
     .home-profile-image { flex: none; height: min(125vw, 600px); min-height: 0; }
     .skill-home-solid { grid-template-columns: minmax(0, 1fr); padding: 22px; }
     .skill-home-solid > .col-md-3:first-child { margin-bottom: 8px; }
-    .skill-home-solid h2 span { display: inline; }
     /* на телефоне лестница растёт в ширину */
     .skill-home-solid > .col-md-3:nth-child(n+2) { display: grid; grid-template-columns: auto 1fr; gap: 0 14px; align-items: center; min-height: 0; justify-self: start; padding: 16px 20px; }
     .skill-home-solid > .col-md-3:nth-child(2) { width: 80%; }
     .skill-home-solid > .col-md-3:nth-child(3) { width: 90%; }
-    .skill-home-solid > .col-md-3:nth-child(4) { width: 100%; }
+    .skill-home-solid > .col-md-3:nth-child(4) { width: 95%; }
+    .skill-home-solid > .col-md-3:nth-child(5) { width: 100%; }
     .skill-home .icons { grid-row: span 2; width: 28px; }
     .skill-home h3 { margin: 0; }
     .offer-list { grid-template-columns: minmax(0, 1fr); }
@@ -260,7 +257,8 @@ body { background: #b9c1da linear-gradient(180deg, #a9b2d0, #c3cbe1 700px) no-re
 .skill-home-solid > .col-md-3:nth-child(n+2) { box-shadow: 0 18px 30px -14px rgba(0, 0, 0, .75); }
 .skill-home-solid > .col-md-3:nth-child(2) { background: linear-gradient(160deg, #e6eafa, #c5cdee); }
 .skill-home-solid > .col-md-3:nth-child(3) { background: linear-gradient(160deg, #b3c2f8, #8398e6); }
-.skill-home-solid > .col-md-3:nth-child(4) { background: var(--gold); }
+.skill-home-solid > .col-md-3:nth-child(4) { background: linear-gradient(160deg, #97abf2, #7088dc); }
+.skill-home-solid > .col-md-3:nth-child(5) { background: var(--gold); }
 
 /* светлые панели */
 .home-page > .row > .offer, .common-inner { box-shadow: var(--lift); }
@@ -278,8 +276,17 @@ ol.offer-list li:last-child { border-top-color: var(--marker); }
 .review-form summary { box-shadow: var(--lift-s); }
 .more-info > summary { background: #fff; box-shadow: var(--lift-s); }
 .social a { background: var(--gold); box-shadow: var(--lift-s); }
-.contact-map iframe { box-shadow: var(--lift-s); }
 
 @media (max-width: 991px) {
     .navigation-area ul { margin-top: 4px; }
 }
+
+/* ---------- девизы ---------- */
+.home-details > .tagline { flex: 0 0 100%; margin: 14px 0 0; color: #fff; font-size: clamp(21px, 2.4vw, 28px); font-weight: 600; line-height: 1.25; text-wrap: balance; }
+.photo-motto { position: absolute; top: 16px; left: 16px; margin: 0; padding: 8px 16px; border-radius: 30px; background: rgba(13, 21, 55, .82); color: #fff; font-size: 15px; font-style: italic; }
+.home-page > .row > .philosophy { padding: 36px; background: var(--white); border-radius: var(--r); box-shadow: var(--lift); text-align: center; }
+.philosophy h2 { margin: 0 0 12px; font-size: clamp(28px, 3.6vw, 44px); }
+.philosophy h2 span { display: block; color: var(--blue); }
+.philosophy p { max-width: 62ch; margin: 0 auto; }
+.start-question { margin: 28px 0 0; font-size: 26px; }
+.contact-adress p + p { margin-top: 6px; }
