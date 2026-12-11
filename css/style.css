@@ -290,3 +290,12 @@ ol.offer-list li:last-child { border-top-color: var(--marker); }
 .philosophy p { max-width: 62ch; margin: 0 auto; }
 .start-question { margin: 28px 0 0; font-size: 26px; }
 .contact-adress p + p { margin-top: 6px; }
+
+/* ---------- WhatsApp и Telegram ---------- */
+.messengers { display: flex; flex-wrap: wrap; gap: 10px; margin: 14px 0 0; }
+.home-details > .messengers { flex: 0 0 100%; }
+.contact-adress .messengers { justify-content: center; margin-top: 18px; }
+.messengers a, .messengers a:visited { padding: 11px 24px; border-radius: 30px; color: #fff; font-weight: 600; text-decoration: none; box-shadow: var(--lift-s); }
+.messengers a:hover, .messengers a:focus { color: #fff; text-decoration: none; filter: brightness(1.12); }
+.messengers .wa { background: #11753f; }
+.messengers .tg { background: #1673ad; }
