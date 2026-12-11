@@ -316,3 +316,9 @@ ol.offer-list li:last-child { border-top-color: var(--marker); }
 .messengers a:hover .coin, .messengers a:focus-visible .coin { animation: coin-once 1.4s ease-in-out; }
 @keyframes coin { 0%, 84% { transform: rotateY(-22deg); } 100% { transform: rotateY(338deg); } }
 @keyframes coin-once { from { transform: rotateY(-22deg); } to { transform: rotateY(338deg); } }
+@media (max-width: 767px) {
+    .messengers { gap: 18px; }
+    .messengers a, .messengers a:visited { gap: 7px; min-width: 56px; font-size: 12px; }
+    .coin { width: 25px; height: 25px; }
+    .coin b::before { inset: 5px; }
+}
