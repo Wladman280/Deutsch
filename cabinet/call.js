@@ -14,6 +14,7 @@
     var bye = null, lossTimer = null; // служебный канал собеседника; отсчёт до начала восстановления
     var RECOVER_MS = 90000, ROUND_MS = 25000; // сколько всего держим попытки и сколько ждём один круг
     var ui = true, uiTimer = null; // видны ли кнопки поверх видео
+    var sharing = null; // идущая демонстрация моего экрана: { track, camera: была ли включена камера, had: была ли она }
     var swapped = false; // true: на весь экран я, а собеседник в маленьком окне
     var pipSpot = { x: 1, y: 1 }, pipDrag = null, pipMoved = false, PIP_EDGE = 14; // угол маленького окна: 0 левый/верхний, 1 правый/нижний
     var meter = null, stats = null; // замер трафика идущего звонка
@@ -82,6 +83,77 @@
         }).catch(function () { status('Камера недоступна. Завершите звонок и позвоните снова.'); })
             .then(function () { $('flip').disabled = false; });
     }
+    // --- демонстрация экрана: видеодорожка камеры заменяется экраном, новое соединение не нужно ---
+    // отправитель видео есть всегда: в видеозвонке без камеры его создаёт пустой transceiver
+    function videoSender(conn) {
+        var t = conn.getTransceivers().filter(function (x) { return x.receiver.track && x.receiver.track.kind === 'video'; })[0];
+        return t && t.sender;
+    }
+    // собеседник узнаёт о показе экрана по служебному каналу и перестаёт обрезать картинку по краям
+    function announce() {
+        if (!bye || bye.readyState !== 'open') return;
+        try { bye.send(sharing ? 'screen:on' : 'screen:off'); } catch (e) {}
+    }
+    function remoteScreen(on) {
+        $('remote').classList.toggle('screen', on);
+        if (current && current.connected) status(on ? 'Собеседник показывает экран.' : 'Соединено.');
+    }
+    // как выглядит моё окно: экран целиком и без зеркала, камера — как в зеркале
+    function look() {
+        $('local').classList.toggle('screen', !!sharing);
+        $('local').classList.toggle('mirror', !sharing && facing === 'user');
+        $('share').textContent = sharing ? '🖥 Остановить показ' : '🖥 Показать экран';
+        $('share').classList.toggle('on', !!sharing);
+        $('cam').hidden = !!sharing || !(current && current.video);
+        if (sharing) $('flip').hidden = true;
+    }
+    function share() {
+        if (sharing) return unshare();
+        var mine = attempt, s = stream, conn = pc;
+        var sender = conn && videoSender(conn);
+        if (!s || !sender) return;
+        $('share').disabled = true;
+        navigator.mediaDevices.getDisplayMedia({ video: true, audio: false }).then(function (got) {
+            var track = got.getVideoTracks()[0];
+            if (mine !== attempt || !track) { if (track) track.stop(); return; }
+            var old = s.getVideoTracks()[0];
+            if (old) { s.removeTrack(old); old.stop(); } // камеру отпускаем: её индикатор не должен гореть
+            if ('contentHint' in track) track.contentHint = 'detail'; // чёткость текста важнее плавности
+            s.addTrack(track);
+            sharing = { track: track, camera: old ? old.enabled : true, had: !!old };
+            track.onended = function () { if (mine === attempt && sharing && sharing.track === track) unshare(); }; // кнопка «Прекратить доступ» в браузере
+            look();
+            $('local').srcObject = s;
+            $('local').play().catch(function () {});
+            announce();
+            return (pc && videoSender(pc) || sender).replaceTrack(track);
+        }).catch(function (e) {
+            if (e && (e.name === 'NotAllowedError' || e.name === 'AbortError')) return; // человек передумал
+            status('Не удалось показать экран.');
+        }).then(function () { $('share').disabled = false; });
+    }
+    function unshare() {
+        var mine = attempt, s = stream, sh = sharing;
+        if (!sh || !s) return;
+        sharing = null;
+        s.removeTrack(sh.track);
+        sh.track.stop();
+        look();
+        announce();
+        var back = sh.had
+            ? navigator.mediaDevices.getUserMedia({ video: { facingMode: facing } }).then(function (got) { return got.getVideoTracks()[0]; }).catch(function () { status('Камера недоступна.'); return null; })
+            : Promise.resolve(null);
+        return back.then(function (track) {
+            if (mine !== attempt) { if (track) track.stop(); return; }
+            if (track) { track.enabled = sh.camera; s.addTrack(track); }
+            $('local').srcObject = s;
+            $('local').play().catch(function () {});
+            look();
+            offerFlip(mine);
+            var sender = pc && videoSender(pc);
+            return sender && sender.replaceTrack(track);
+        }).catch(function () {});
+    }
     function connected(conn) { return conn.connectionState === 'connected'; }
     function why() {
         return 'Не удалось соединиться. ' + (relayState || 'Попробуйте другую сеть или Телемост.');
@@ -139,6 +211,11 @@
         $('cam').textContent = 'Выключить камеру';
         $('cam').hidden = !video;
         $('flip').hidden = true;
+        sharing = null;
+        $('share').hidden = true;
+        $('share').disabled = false;
+        $('remote').classList.remove('screen');
+        look();
         facing = 'user';
         $('local').classList.add('mirror');
         document.querySelector('.videos').classList.toggle('audio', !video);
@@ -162,6 +239,8 @@
             $('local').play().catch(function () {});
             placePip();
             offerFlip(mine);
+            // показать экран можно в видеозвонке и только там, где браузер это умеет (компьютер; телефоны чаще нет)
+            $('share').hidden = !(video && navigator.mediaDevices.getDisplayMedia);
             relayState = turn ? '' : 'Сервер-ретранслятор (TURN) не настроен в базе: сообщите администратору.';
             makePc(mine, video, s, turn);
             return mine;
@@ -172,8 +251,11 @@
     function hangupSignal(channel, mine) {
         bye = channel;
         channel.onmessage = function (e) {
-            if (mine === attempt && e.data === 'bye') finish('Собеседник завершил звонок.');
+            if (mine !== attempt) return;
+            if (e.data === 'bye') finish('Собеседник завершил звонок.');
+            else if (e.data === 'screen:on' || e.data === 'screen:off') remoteScreen(e.data === 'screen:on');
         };
+        channel.onopen = announce; // после восстановления связи собеседник снова узнаёт, показываю ли я экран
         channel.onclose = function () {
             if (mine !== attempt) return;
             if (current && current.connected) return lost(true);
@@ -659,10 +741,13 @@
             else old.close();
         }
         if (stream) release(stream);
-        pc = stream = current = stats = null;
+        pc = stream = current = stats = sharing = null;
         $('remote').srcObject = $('local').srcObject = null;
         $('remote').controls = false;
         $('flip').hidden = true;
+        $('share').hidden = true;
+        $('remote').classList.remove('screen');
+        $('local').classList.remove('screen');
         $('callview').hidden = true;
         undock();
         clearTimeout(uiTimer);
@@ -696,6 +781,7 @@
     $('mic').onclick = function () { toggle(this, 'audio', 'микрофон'); };
     $('cam').onclick = function () { toggle(this, 'video', 'камеру'); };
     $('flip').onclick = flip;
+    $('share').onclick = share;
     $('callback').onclick = minimize;
     $('netbtn').onclick = function () { $('netinfo').hidden = !$('netinfo').hidden; };
     // нажатие на свёрнутый звонок разворачивает его, а перетаскивание двигает
