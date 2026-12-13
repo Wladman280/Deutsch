@@ -1353,6 +1353,12 @@
     window.addEventListener('focus', back);
     // внутри раздела стрелка ведёт в кабинет, на главной кабинета и до входа на сайт
     $('back').onclick = function (e) {
+        // уход на сайт оборвал бы звонок: сайт открываем в новой вкладке, а кабинет с разговором остаётся
+        if (window.calls && window.calls.active()) {
+            e.preventDefault();
+            window.open(this.href, '_blank', 'noopener');
+            return;
+        }
         if (!me || !me.active || tab === 'home') return;
         e.preventDefault();
         open('home');
