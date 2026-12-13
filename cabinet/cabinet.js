@@ -1281,7 +1281,46 @@
         $('bell').setAttribute('aria-label', 'Звук и уведомления: ' + (now === 'on' ? 'включены' : 'выключены'));
     }
     // каждые 3 секунды, в том числе в свёрнутом окне
+    // --- забытая вкладка ученика: реже спрашиваем базу, а через несколько часов выходим из кабинета ---
+    // учителя это не касается: ему нужно слышать входящие звонки весь день
+    var SLOW_AFTER = 30 * 60 * 1000, SLOW_EVERY = 30 * 1000, ASK_AFTER = 3 * 60 * 60 * 1000, ASK_WAIT = 2 * 60 * 1000;
+    var lastActive = Date.now(), lastRun = 0, asking = null;
+    function forgotten() { return !!me && !teacher() && !calls.active(); }
+    function stopAsking() {
+        if (asking) asking.box.remove();
+        asking = null;
+    }
+    function ask() {
+        var box = document.createElement('div');
+        box.className = 'idle-ask';
+        box.setAttribute('role', 'alertdialog');
+        el(box, 'p', 'Вы ещё здесь?');
+        el(box, 'span', 'Из-за долгого бездействия кабинет закроется через 2 минуты.');
+        button(box, 'Я здесь', function () {});
+        document.body.appendChild(box);
+        asking = { since: Date.now(), box: box };
+    }
+    function seen() {
+        var gap = Date.now() - lastActive;
+        lastActive = Date.now();
+        stopAsking();
+        if (gap > SLOW_AFTER && me) tick(); // вернулись: сразу узнаём новое, не ждём
+    }
+    ['pointerdown', 'keydown', 'touchstart', 'wheel', 'scroll', 'mousemove', 'focus'].forEach(function (name) {
+        window.addEventListener(name, seen, { passive: true, capture: true });
+    });
+    document.addEventListener('visibilitychange', function () { if (!document.hidden) seen(); });
+
     function tick() {
+        var now = Date.now();
+        if (forgotten()) {
+            var idle = now - lastActive;
+            if (asking && now - asking.since > ASK_WAIT) { stopAsking(); $('exit').onclick(); return; }
+            if (idle > ASK_AFTER && !asking) ask();
+            // в фоне и без движения: база опрашивается раз в полминуты, а не раз в три секунды
+            if (document.hidden && idle > SLOW_AFTER && now - lastRun < SLOW_EVERY) return;
+        }
+        lastRun = now;
         if (checking) return;
         checking = true;
         var n = ticks++;

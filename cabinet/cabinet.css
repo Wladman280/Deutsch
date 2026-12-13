@@ -331,3 +331,8 @@ button.hang { background: #e11d48; }
 #callview { color: #fff; }
 .card .card { margin: 12px 0 0; padding: 12px 0 0; background: none; box-shadow: none; border-top: 1px solid var(--line); border-radius: 0; }
 .narrow h2 { margin-top: 0; }
+
+/* «Вы ещё здесь?» после долгого бездействия */
+.idle-ask { position: fixed; z-index: 60; top: 50%; left: 50%; display: grid; gap: 10px; width: min(88vw, 340px); padding: 22px; border-radius: 18px; background: var(--navy, #0d1537); color: #fff; text-align: center; box-shadow: 0 24px 60px rgba(0, 0, 0, .55); transform: translate(-50%, -50%); }
+.idle-ask p { margin: 0; font-size: 22px; font-weight: 600; }
+.idle-ask span { opacity: .8; }
