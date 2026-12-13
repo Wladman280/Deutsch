@@ -107,6 +107,13 @@
         $('cam').hidden = !!sharing || !(current && current.video);
         if (sharing) $('flip').hidden = true;
     }
+    // телефоны и планшеты (iPad под видом компьютера тоже) экран показывать не умеют, хотя браузер иногда заявляет обратное
+    function canShare() {
+        var ua = navigator.userAgent || '';
+        var touchMac = navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1;
+        var phone = (navigator.userAgentData && navigator.userAgentData.mobile) || /Android|iPhone|iPad|iPod|Mobile|Tablet/i.test(ua) || touchMac;
+        return !phone && !!(navigator.mediaDevices && navigator.mediaDevices.getDisplayMedia);
+    }
     function share() {
         if (sharing) return unshare();
         var mine = attempt, s = stream, conn = pc;
@@ -272,7 +279,7 @@
             placePip();
             offerFlip(mine);
             // показать экран можно в видеозвонке и только там, где браузер это умеет (компьютер; телефоны чаще нет)
-            $('share').hidden = !(video && navigator.mediaDevices.getDisplayMedia);
+            $('share').hidden = !(video && canShare());
             $('float').hidden = !(video && canFloat());
             mediaKeys(video);
             relayState = turn ? '' : 'Сервер-ретранслятор (TURN) не настроен в базе: сообщите администратору.';
