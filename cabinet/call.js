@@ -154,6 +154,37 @@
             return sender && sender.replaceTrack(track);
         }).catch(function () {});
     }
+    // --- окно поверх всех: видео собеседника (или его экран) в системном окошке, когда браузер свёрнут ---
+    function canFloat() {
+        var v = $('remote');
+        return !!(document.pictureInPictureEnabled && v.requestPictureInPicture || v.webkitSupportsPresentationMode && v.webkitSupportsPresentationMode('picture-in-picture'));
+    }
+    function floating() {
+        var v = $('remote');
+        return document.pictureInPictureElement === v || v.webkitPresentationMode === 'picture-in-picture';
+    }
+    function float() {
+        var v = $('remote');
+        if (floating()) {
+            if (document.pictureInPictureElement) return document.exitPictureInPicture().catch(function () {});
+            return v.webkitSetPresentationMode('inline');
+        }
+        if (!v.srcObject || !v.videoWidth) return status('Видео собеседника ещё не появилось.');
+        var open = v.requestPictureInPicture ? v.requestPictureInPicture() : Promise.resolve(v.webkitSetPresentationMode('picture-in-picture'));
+        open.catch(function () { status('Окно поверх не открылось.'); });
+    }
+    // Chrome сам открывает окно, когда уходишь из вкладки во время звонка; из окошка можно выключить микрофон и завершить звонок
+    function mediaKeys(on) {
+        if (!navigator.mediaSession) return;
+        var actions = {
+            enterpictureinpicture: function () { if (current && current.video && !floating()) float(); },
+            togglemicrophone: function () { toggle($('mic'), 'audio', 'микрофон'); },
+            hangup: function () { hangup(); }
+        };
+        Object.keys(actions).forEach(function (name) {
+            try { navigator.mediaSession.setActionHandler(name, on ? actions[name] : null); } catch (e) {} // не все браузеры знают эти действия
+        });
+    }
     function connected(conn) { return conn.connectionState === 'connected'; }
     function why() {
         return 'Не удалось соединиться. ' + (relayState || 'Попробуйте другую сеть или Телемост.');
@@ -213,6 +244,7 @@
         $('flip').hidden = true;
         sharing = null;
         $('share').hidden = true;
+        $('float').hidden = true;
         $('share').disabled = false;
         $('remote').classList.remove('screen');
         look();
@@ -241,6 +273,8 @@
             offerFlip(mine);
             // показать экран можно в видеозвонке и только там, где браузер это умеет (компьютер; телефоны чаще нет)
             $('share').hidden = !(video && navigator.mediaDevices.getDisplayMedia);
+            $('float').hidden = !(video && canFloat());
+            mediaKeys(video);
             relayState = turn ? '' : 'Сервер-ретранслятор (TURN) не настроен в базе: сообщите администратору.';
             makePc(mine, video, s, turn);
             return mine;
@@ -746,6 +780,9 @@
         $('remote').controls = false;
         $('flip').hidden = true;
         $('share').hidden = true;
+        $('float').hidden = true;
+        mediaKeys(false);
+        if (document.pictureInPictureElement) document.exitPictureInPicture().catch(function () {});
         $('remote').classList.remove('screen');
         $('local').classList.remove('screen');
         $('callview').hidden = true;
@@ -782,6 +819,7 @@
     $('cam').onclick = function () { toggle(this, 'video', 'камеру'); };
     $('flip').onclick = flip;
     $('share').onclick = share;
+    $('float').onclick = float;
     $('callback').onclick = minimize;
     $('netbtn').onclick = function () { $('netinfo').hidden = !$('netinfo').hidden; };
     // нажатие на свёрнутый звонок разворачивает его, а перетаскивание двигает
