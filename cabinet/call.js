@@ -3,6 +3,22 @@
 (function () {
     "use strict";
     var ICE = [{ urls: ['stun:191.44.62.231:3478', 'stun:stun.l.google.com:19302'] }];
+    // Пароль ретранслятора выдаёт база. Если среди адресов нет порта 443, добавляем его: через 443 проходят сети,
+    // где разрешён только веб-трафик. Если сервер порт не слушает, лишний адрес просто не ответит и ничему не мешает.
+    function widen(turn) {
+        if (!turn || !turn.urls) return turn;
+        var urls = [].concat(turn.urls), host = '';
+        for (var i = 0; i < urls.length; i++) {
+            var m = /^turns?:(\[[^\]]+\]|[^:?\/]+)(?::(\d+))?/.exec(urls[i]);
+            if (!m) continue;
+            if (m[2] === '443') return turn; // уже есть
+            host = host || m[1];
+        }
+        if (!host) return turn;
+        var named = /[a-z]/i.test(host) && host.charAt(0) !== '[';
+        urls.push((named ? 'turns:' : 'turn:') + host + ':443?transport=tcp'); // с доменом можно шифровать, по IP нет
+        return { urls: urls, username: turn.username, credential: turn.credential };
+    }
     var me = null, hooks = {};
     var pc = null, stream = null, timer = null;
     var attempt = 0; // растёт при каждом новом или завершённом звонке
@@ -266,7 +282,7 @@
         setUi(true);
         status('Разрешите доступ к ' + (video ? 'камере и микрофону…' : 'микрофону…'));
         // пароль ретранслятора (TURN) выдаёт база; без него пробуем соединиться напрямую
-        var relay = api('/rest/v1/rpc/turn_credentials', 'POST', {}).catch(function () { return null; });
+        var relay = api('/rest/v1/rpc/turn_credentials', 'POST', {}).then(widen).catch(function () { return null; });
         return Promise.all([media(video), relay]).then(function (got) {
             var s = got[0], turn = got[1];
             if (mine !== attempt) {
@@ -441,7 +457,7 @@
         }
     }
     function turnCreds() {
-        return api('/rest/v1/rpc/turn_credentials', 'POST', {}).catch(function () { return null; });
+        return api('/rest/v1/rpc/turn_credentials', 'POST', {}).then(widen).catch(function () { return null; });
     }
     function giveUp() {
         finish('Связь потеряна. Позвоните снова.');
