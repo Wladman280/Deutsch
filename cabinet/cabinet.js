@@ -72,6 +72,18 @@
             return rows.filter(function (u) { return u.role === 'student'; });
         });
     }
+    // с кем переписывается сотрудник: ученики и коллега (админ видит учителей, учитель видит админа).
+    // Личный чат хранится под id того, кто не админ, поэтому у учителя переписка с админом лежит под его собственным id
+    function contacts() {
+        return people().then(function (rows) {
+            return rows.filter(function (u) {
+                return u.role === 'student' || (me.role === 'admin' ? u.role === 'teacher' : u.role === 'admin');
+            }).map(function (u) {
+                u.room = u.role === 'admin' ? me.id : u.id;
+                return u;
+            });
+        });
+    }
     function names(list) {
         var map = {};
         list.forEach(function (u) { map[u.id] = u.name; });
@@ -269,14 +281,15 @@
         });
     }
 
-    function dialog(parent, room, title) {
+    function dialog(parent, room, title, peer) {
+        var other_id = peer || room; // с кем говорим: у ученика это он сам, у учителя с админом комната учителя, а собеседник админ
         var bar = el(parent, 'div', '', 'bar');
         if (teacher()) icon(bar, '‹', 'К списку учеников', function () { chatWith = ''; render(); }, 'back');
-        var other = teacher() ? room : Object.keys(photos || {}).filter(function (id) { return id !== me.id; })[0];
+        var other = teacher() ? other_id : Object.keys(photos || {}).filter(function (id) { return id !== me.id; })[0];
         var head = avatar(bar, other || 'teacher', title);
         var heading = el(bar, 'div', '', 'title');
         el(heading, 'strong', title);
-        var here = presence(heading, teacher() ? room : 'teacher');
+        var here = presence(heading, teacher() ? other_id : 'teacher');
         // ученик не знает, кто из сотрудников его учитель: собеседником считаем того, кто писал ему последним
         var lately = function (id) {
             if (teacher() || !id || id === me.id || here.dataset.user === id) return;
@@ -333,9 +346,9 @@
             var date = new Date(m.created_at).toLocaleDateString('ru-RU', { day: 'numeric', month: 'long' });
             if (date !== day) el(log, 'div', day = date, 'day');
             var b = el(log, 'div', '', 'msg' + (own ? ' mine' : ''));
-            if (!own && teacher() && m.sender_id !== room) el(b, 'small', 'Другой учитель');
+            if (!own && teacher() && m.sender_id !== room && m.sender_id !== other_id) el(b, 'small', 'Другой учитель');
             if (!own) lately(m.sender_id);
-            avatar(b, m.sender_id, own ? me.name : m.sender_id === room ? title : 'Учитель', 'side');
+            avatar(b, m.sender_id, own ? me.name : m.sender_id === other_id ? title : 'Учитель', 'side');
             var item = shownMessages[m.id] = { node: b, message: m, body: el(b, 'div') };
             if (m.file_path) attachment(item.body, m, bottom);
             var foot = el(b, 'div', '', 'foot');
@@ -582,23 +595,23 @@
             return Promise.resolve();
         }
         var mine = shown;
-        return students().then(function (list) {
+        return contacts().then(function (list) {
             if (mine !== shown) return;
             if (!list.length) return el(box, 'p', 'Пока нет учеников. Добавьте их в разделе «Регистрация».');
-            if (!list.some(function (u) { return u.id === chatWith; })) chatWith = wide() ? list[0].id : '';
+            if (!list.some(function (u) { return u.room === chatWith; })) chatWith = wide() ? list[0].room : '';
             box.classList.toggle('opened', !!chatWith);
             var side = el(box, 'aside', '', 'contacts');
             list.forEach(function (u) {
-                var b = button(side, '', function () { chatWith = u.id; render(); });
+                var b = button(side, '', function () { chatWith = u.room; render(); });
                 avatar(b, u.id, u.name);
                 var info = el(b, 'span', '', 'title');
-                el(info, 'span', u.name);
+                el(info, 'span', u.name + (u.role === 'student' ? '' : ' · ' + ROLES[u.role].toLowerCase()));
                 presence(info, u.id);
-                badge(b, u.id);
-                if (u.id === chatWith) b.setAttribute('aria-current', 'true');
+                badge(b, u.room);
+                if (u.room === chatWith) b.setAttribute('aria-current', 'true');
             });
-            var user = list.filter(function (u) { return u.id === chatWith; })[0];
-            if (user) dialog(el(box, 'section', '', 'dialog'), user.id, user.name);
+            var user = list.filter(function (u) { return u.room === chatWith; })[0];
+            if (user) dialog(el(box, 'section', '', 'dialog'), user.room, user.role === 'admin' ? 'Администратор' : user.name, user.id);
         });
     };
 
@@ -811,11 +824,9 @@
                 var head = el(toggle, 'div', '', 'head');
                 var pic = avatar(head, u.id, u.name, 'big');
                 // нажатие на фото открывает чат с этим учеником (чат есть только с учениками)
-                if (u.role === 'student') {
-                    pic.classList.add('to-chat');
-                    pic.title = 'Открыть чат с учеником';
-                    pic.onclick = function (e) { e.stopPropagation(); toChat(u.id); };
-                }
+                pic.classList.add('to-chat');
+                pic.title = u.role === 'student' ? 'Открыть чат с учеником' : 'Открыть чат с учителем';
+                pic.onclick = function (e) { e.stopPropagation(); toChat(u.id); };
                 var info = el(head, 'div', '', 'title');
                 el(info, 'h3', u.name);
                 if (u.role !== 'student') el(el(info, 'div', '', 'student-details'), 'span', ROLES[u.role]);
@@ -1165,22 +1176,25 @@
     // входящий вызов: ученику от учителя, учителю от ученика
     function ring() {
         var fresh = '&created_at=gt.' + new Date(Date.now() - 5 * 60000).toISOString();
-        return rest('calls?select=*&answer=is.null' + (teacher() ? '&from_student=is.true' + fresh : '&student_id=eq.' + me.id)).then(function (rows) {
+        // учителю звонят ученики и админ (его вызов лежит под id учителя), админу звонят ученики и учителя
+        var staffQuery = '&or=(from_student.is.true,and(student_id.eq.' + me.id + ',from_student.is.false))' + fresh;
+        return rest('calls?select=*&answer=is.null' + (teacher() ? staffQuery : '&student_id=eq.' + me.id)).then(function (rows) {
             var busy = calls.active();
             call = rows.filter(function (c) {
                 // предложение того же собеседника во время восстановления связи принимает сам звонок, это не новый вызов
                 var same = busy && (c.call_id === busy.callId || (busy.recovering && c.student_id === busy.student));
-                return (teacher() || !c.from_student) && !same;
+                return (teacher() ? !(c.student_id === me.id && c.from_student) : !c.from_student) && !same;
             })[0] || null;
             $('ring').hidden = !call;
             if (!call) { rung = ''; calls.waiting(''); return; }
             $('answer').textContent = busy ? 'Завершить текущий и ответить' : 'Ответить';
             var found = call;
-            var name = !teacher() ? Promise.resolve(null) : rest('profiles?select=name&id=eq.' + found.student_id);
+            var fromAdmin = teacher() && found.student_id === me.id; // админ звонит учителю
+            var name = !teacher() || fromAdmin ? Promise.resolve(null) : rest('profiles?select=name&id=eq.' + found.student_id);
             return name.then(function (p) {
-                var text = teacher() ? 'Звонит ' + ((p && p[0] && p[0].name) || 'ученик') : 'Учитель звонит';
+                var text = fromAdmin ? 'Звонит администратор' : teacher() ? 'Звонит ' + ((p && p[0] && p[0].name) || 'ученик') : 'Учитель звонит';
                 $('caller').textContent = text;
-                found.name = teacher() ? (p && p[0] && p[0].name) || 'Ученик' : 'Учитель';
+                found.name = fromAdmin ? 'Администратор' : teacher() ? (p && p[0] && p[0].name) || 'Ученик' : 'Учитель';
                 // во время разговора без гудков, чтобы не мешать собеседнику
                 if (calls.active()) return calls.waiting(text);
                 notify.sound('call');
@@ -1253,16 +1267,17 @@
     function inbox() {
         return news('messages', 'id,student_id,sender_id,body').then(function (rows) {
             var mine = rows.filter(function (m) {
-                return m.sender_id !== me.id && (!teacher() || m.sender_id === m.student_id) &&
+                return m.sender_id !== me.id && (!teacher() || m.sender_id === m.student_id || m.student_id === me.id) &&
                     !/^(📞|🎥) ((Аудио|Видео)звонок, |(Звонок|Видеозвонок) отклонён)/.test(m.body);
             });
             if (!mine.length) return;
             mine.forEach(function (m) { (unread[m.student_id] = unread[m.student_id] || []).push(m.id); });
             var last = mine[mine.length - 1];
-            var from = !teacher() ? Promise.resolve(null) : rest('profiles?select=name&id=eq.' + last.student_id);
+            var fromAdmin = teacher() && last.student_id === me.id; // админ пишет в чат учителя
+            var from = !teacher() || fromAdmin ? Promise.resolve(null) : rest('profiles?select=name&id=eq.' + last.student_id);
             return from.then(function (p) {
                 if (!calls.active()) notify.sound('message');
-                notify.show(teacher() ? (p && p[0] && p[0].name) || 'Ученик' : 'Учитель', last.body.slice(0, 120), 'message');
+                notify.show(fromAdmin ? 'Администратор' : teacher() ? (p && p[0] && p[0].name) || 'Ученик' : 'Учитель', last.body.slice(0, 120), 'message');
                 paint();
             });
         });

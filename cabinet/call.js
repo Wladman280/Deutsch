@@ -398,7 +398,9 @@
     function place(offer, call) {
         if (!teacher()) return api('/rest/v1/rpc/student_call', 'POST', { p_offer: offer });
         return api('/rest/v1/calls?student_id=eq.' + call.student, 'DELETE').then(function () {
-            return api('/rest/v1/calls', 'POST', { student_id: call.student, offer: offer }, { Prefer: 'return=representation' });
+            // учитель звонит админу из собственной комнаты: вызов помечен как «от ученика», чтобы админ его увидел
+            return api('/rest/v1/calls', 'POST', { student_id: call.student, offer: offer, from_student: call.student === me.id },
+                { Prefer: 'return=representation' });
         }).then(function (created) { return created[0].call_id; });
     }
 
@@ -579,7 +581,7 @@
         // второй собеседник ищет свежее предложение и отвечает на него
         function listen() {
             var query = '/rest/v1/calls?select=*&answer=is.null&student_id=eq.' + call.student +
-                (teacher() ? '&from_student=is.true' : '&from_student=is.false');
+                (!teacher() || call.student === me.id ? '&from_student=is.false' : '&from_student=is.true');
             return api(query).then(function (rows) {
                 if (mine !== attempt) return true;
                 var found = rows.filter(function (r) { return r.call_id !== call.callId; })[0];
