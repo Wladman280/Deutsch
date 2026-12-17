@@ -273,10 +273,20 @@
         var bar = el(parent, 'div', '', 'bar');
         if (teacher()) icon(bar, '‹', 'К списку учеников', function () { chatWith = ''; render(); }, 'back');
         var other = teacher() ? room : Object.keys(photos || {}).filter(function (id) { return id !== me.id; })[0];
-        avatar(bar, other || 'teacher', title);
+        var head = avatar(bar, other || 'teacher', title);
         var heading = el(bar, 'div', '', 'title');
         el(heading, 'strong', title);
-        presence(heading, teacher() ? room : 'teacher');
+        var here = presence(heading, teacher() ? room : 'teacher');
+        // ученик не знает, кто из сотрудников его учитель: собеседником считаем того, кто писал ему последним
+        var lately = function (id) {
+            if (teacher() || !id || id === me.id || here.dataset.user === id) return;
+            here.dataset.user = id;
+            var fresh = avatar(document.createElement('span'), id, title);
+            head.className = fresh.className;
+            head.style.cssText = fresh.style.cssText;
+            head.textContent = fresh.textContent;
+            paint();
+        };
         var call = function (video) { startCall(video, room, title); };
         icon(bar, '', 'Аудиозвонок', function () { call(false); }, 'go phone');
         icon(bar, '', 'Видеозвонок', function () { call(true); }, 'go camera');
@@ -324,6 +334,7 @@
             if (date !== day) el(log, 'div', day = date, 'day');
             var b = el(log, 'div', '', 'msg' + (own ? ' mine' : ''));
             if (!own && teacher() && m.sender_id !== room) el(b, 'small', 'Другой учитель');
+            if (!own) lately(m.sender_id);
             avatar(b, m.sender_id, own ? me.name : m.sender_id === room ? title : 'Учитель', 'side');
             var item = shownMessages[m.id] = { node: b, message: m, body: el(b, 'div') };
             if (m.file_path) attachment(item.body, m, bottom);
