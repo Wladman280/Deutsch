@@ -43,5 +43,6 @@ $$;
 revoke execute on function public.push_key(), public.save_push(jsonb), public.drop_push(text) from public, anon;
 grant execute on function public.push_key(), public.save_push(jsonb), public.drop_push(text) to authenticated;
 grant select, insert, update, delete on public.push_subs, public.push_config to service_role;
+grant select on public.profiles, public.messages, public.calls, public.presence to service_role;
 commit;
 notify pgrst, 'reload schema';

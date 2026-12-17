@@ -55,8 +55,8 @@ async function away(ids) {
     return ids.filter((id) => !here.has(id));
 }
 
-async function send(ids, payload) {
-    const need = await away(ids);
+async function send(ids, payload, always) {
+    const need = always ? ids : await away(ids);
     if (!need.length) return;
     const subs = await get('push_subs?select=endpoint,sub,user_id&user_id=in.(' + need.join(',') + ')');
     await Promise.all(subs.map(async (s) => {
@@ -108,6 +108,26 @@ async function calls(list) {
 }
 let firstCalls = true;
 
+// ученик вошёл в кабинет: сотрудникам приходит уведомление, даже если они сами сейчас в кабинете
+const state = {}; // id → { on: был ли в сети, last: когда последний раз был в сети }
+let firstSeen = true;
+const GAP = 3 * 60000; // короткий обрыв связи или фоновая вкладка не считаются новым входом
+async function arrivals(list) {
+    const rows = await get('presence?select=user_id,seen_at,online');
+    const now = Date.now();
+    for (const r of rows) {
+        const on = r.online && now - Date.parse(r.seen_at) < 90000;
+        const old = state[r.user_id];
+        const person = list[r.user_id];
+        if (!firstSeen && person && person.role === 'student' && person.active && on && (!old || (!old.on && now - old.last > GAP))) {
+            await send(recipients(list, person, true).map((p) => p.id),
+                { title: person.name || 'Ученик', body: 'зашёл(а) в кабинет', tag: 'arrival-' + person.id, url: SITE + '#chat' }, true);
+        }
+        state[r.user_id] = { on, last: on ? now : (old ? old.last : Date.parse(r.seen_at)) };
+    }
+    firstSeen = false;
+}
+
 async function main() {
     const keys = vapid();
     webpush.setVapidDetails(process.env.VAPID_SUBJECT || 'mailto:admin@de29.ru', keys.publicKey, keys.privateKey);
@@ -118,6 +138,7 @@ async function main() {
             const list = await people();
             await messages(list);
             await calls(list);
+            await arrivals(list);
             firstCalls = false;
         } catch (e) { console.error(new Date().toISOString(), e.message); }
         await new Promise((r) => setTimeout(r, 2000));
