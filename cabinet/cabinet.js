@@ -1047,8 +1047,14 @@
         var result;
         button(check, 'Проверить', function () {
             result.textContent = 'Проверяю…';
-            notify.test().then(function (text) { result.textContent = text; });
+            notify.test().then(function (text) {
+                result.textContent = text;
+                return pushOn().then(function (line) { result.textContent = text + '\nУведомления при свёрнутом кабинете: ' + line + '.'; });
+            });
         });
+        var ios = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+        var installed = window.navigator.standalone || (window.matchMedia && matchMedia('(display-mode: standalone)').matches);
+        if (ios && !installed) el(check, 'p', 'На iPhone уведомления при свёрнутом кабинете работают, только если добавить его на экран «Домой»: кнопка «Поделиться» → «На экран “Домой”», затем откройте кабинет с этой иконки и включите колокольчик.', 'warn');
         result = el(check, 'p');
         form(box, 'Смена пароля', [
             ['a', 'Новый пароль (не короче 8 знаков)', 'input', { type: 'password', minLength: 8, maxLength: 72, autocomplete: 'new-password' }],
@@ -1374,6 +1380,38 @@
         });
     }
 
+    // --- уведомления с сервера (Web Push): приходят и при свёрнутом кабинете ---
+    function keyBytes(text) {
+        var raw = atob(text.replace(/-/g, '+').replace(/_/g, '/') + '==='.slice((text.length + 3) % 4));
+        return Uint8Array.from(raw, function (c) { return c.charCodeAt(0); });
+    }
+    // оформить подписку этого устройства; результат — короткий текст для проверки
+    function pushOn() {
+        if (!navigator.serviceWorker || !window.PushManager || !window.Notification) return Promise.resolve('не поддерживается этим браузером');
+        if (Notification.permission !== 'granted') return Promise.resolve('нет разрешения на уведомления');
+        return navigator.serviceWorker.ready.then(function (reg) {
+            return rpc('push_key').then(function (key) {
+                if (!key) return 'сервер уведомлений ещё не подключён (нужны db/push.sql и server/setup-push.sh)';
+                return reg.pushManager.getSubscription().then(function (sub) {
+                    return sub || reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: keyBytes(key) });
+                }).then(function (sub) {
+                    return rpc('save_push', { p_sub: sub.toJSON() }).then(function () { return 'подключены'; });
+                });
+            });
+        }).catch(function (e) {
+            return /save_push|push_key|schema cache/i.test(e.message) ? 'в базе не выполнен db/push.sql' : 'не удалось: ' + e.message;
+        });
+    }
+    function pushOff() {
+        if (!navigator.serviceWorker || !window.PushManager) return Promise.resolve();
+        return navigator.serviceWorker.ready.then(function (reg) {
+            return reg.pushManager.getSubscription().then(function (sub) {
+                if (!sub) return;
+                var end = sub.endpoint;
+                return rpc('drop_push', { p_endpoint: end }).catch(function () {}).then(function () { return sub.unsubscribe(); });
+            });
+        }).catch(function () {});
+    }
     function enter(profile) {
         me = profile;
         if (!me || !me.active) {
@@ -1390,6 +1428,7 @@
         tab = menu().some(function (i) { return i[0] === wanted; }) ? wanted : 'home';
         render();
         bell();
+        if (notify.state() === 'on') pushOn(); // подписка обновляется при каждом входе
         tick();
         notify.every(3000, tick);
     }
@@ -1403,12 +1442,13 @@
     };
     $('exit').onclick = function () {
         if (calls.active() && !window.confirm('Выйти из кабинета? Звонок будет завершён.')) return;
-        calls.drop().then(function () { return rpc('ping', { p_online: false }); }).catch(function () {}).then(account.logout);
+        calls.drop().then(function () { return pushOff(); }).then(function () { return rpc('ping', { p_online: false }); }).catch(function () {}).then(account.logout);
     };
     $('answer').onclick = answerCall;
     $('bell').onclick = function () {
         notify.toggle().then(function (now) {
             bell();
+            if (now === 'on') pushOn(); else if (now === 'off') pushOff();
             if (now === 'denied') status('Уведомления запрещены: разрешите их для этого сайта в настройках браузера или телефона.');
             else status(now === 'on' ? 'Звук и уведомления включены.' : 'Звук и уведомления выключены.');
         });
