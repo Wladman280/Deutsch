@@ -191,7 +191,7 @@ body.call-full { overflow: hidden; }
 .call-info strong { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .call-info small { font-size: 13px; }
 .call-info small:empty { display: none; }
-#callnet { display: none; }
+#callnet { color: #bfe3c8; }
 #callwaiting { color: #ffb27a; }
 #netinfo { position: absolute; z-index: 6; right: 12px; top: calc(64px + env(safe-area-inset-top)); max-width: calc(100% - 24px); margin: 0; padding: 10px 12px; font: 13px/1.5 Roboto, system-ui, sans-serif; white-space: pre-wrap; background: rgba(0,0,0,.8); border-radius: 10px; }
 .videos { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; overflow: hidden; background: #000; }

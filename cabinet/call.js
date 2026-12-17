@@ -209,8 +209,25 @@
         });
     }
     function connected(conn) { return conn.connectionState === 'connected'; }
-    function why() {
-        return 'Не удалось соединиться. ' + (relayState || 'Попробуйте другую сеть или Телемост.');
+    // сколько адресов каждого вида в описании связи: прямые (host), внешние (srflx), через сервер (relay)
+    function kinds(desc) {
+        var n = { host: 0, srflx: 0, relay: 0 };
+        ((desc && desc.sdp) || '').split('\n').forEach(function (line) {
+            var m = /^a=candidate:.* typ (host|srflx|relay)/.exec(line);
+            if (m) n[m[1]]++;
+        });
+        return n;
+    }
+    // короткая справка для сообщения об ошибке: по ней видно, на чьей стороне не хватает адресов
+    function diag(conn) {
+        if (!conn) return '';
+        var a = kinds(conn.localDescription), b = kinds(conn.remoteDescription);
+        return 'у вас адресов: прямых ' + a.host + ', внешних ' + a.srflx + ', через сервер ' + a.relay +
+            '; у собеседника: ' + b.host + ', ' + b.srflx + ', ' + b.relay + '; проверка связи: ' + conn.iceConnectionState;
+    }
+    function why(conn) {
+        var d = diag(conn);
+        return 'Не удалось соединиться. ' + (relayState || 'Попробуйте другую сеть или Телемост.') + (d ? ' (' + d + ')' : '');
     }
     // пока чат передаёт файлы, видео уходит с пониженным битрейтом, чтобы голос и картинка не рвались
     var SLIM_BITRATE = 250000;
@@ -246,7 +263,7 @@
             setUi(true); // при любой смене состояния кнопки видны; в идущем видеозвонке спрячутся сами через 4 секунды
             if (state === 'connected') { clearTimeout(watchdog); recovered(); status('Соединено.'); measure(conn, mine); if (heavy) shape(); }
             // после первого соединения обрыв не конец звонка: пробуем восстановить
-            else if (state === 'failed') { if (was) lost(true); else status(why()); }
+            else if (state === 'failed') { if (was) lost(true); else status(why(conn)); }
             else if (state === 'disconnected') { if (was) lost(false); else status('Связь прервалась или собеседник вышел.'); }
         };
         return conn;
@@ -329,7 +346,7 @@
     function expect(conn, mine) {
         clearTimeout(watchdog);
         watchdog = setTimeout(function () {
-            if (mine === attempt && !connected(conn)) status(why());
+            if (mine === attempt && !connected(conn)) status(why(conn));
         }, 25000);
     }
 
@@ -631,12 +648,14 @@
     // таймер виден всем, а сведения о соединении только админу
     function show(up, down) {
         $('calltime').textContent = clock(Math.round((Date.now() - stats.started) / 1000));
-        if (me.role !== 'admin') return;
+        // способ соединения виден всем; объём трафика и подробности только админу
         var route = stats.route === 'relay' ? 'Через сервер' : 'Напрямую';
+        $('callnet').textContent = (stats.route === 'relay' ? '🔁 ' : '🔗 ') + route;
+        if (me.role !== 'admin') return;
         var total = bytes(stats.sent + stats.received);
         $('netbtn').hidden = false;
         $('netbtn').textContent = '📊 ' + total;
-        $('callnet').textContent = route + ' · ' + total;
+        $('callnet').textContent = (stats.route === 'relay' ? '🔁 ' : '🔗 ') + route + ' · ' + total;
         $('netinfo').textContent = [
             'Соединение: ' + (stats.route === 'relay' ? 'через сервер (TURN)' : 'напрямую'),
             'Протокол: ' + (stats.protocol.toUpperCase() || 'неизвестен'),
@@ -688,7 +707,8 @@
         var icon = call.video ? '🎥 ' : '📞 ', text;
         if (call.connected) {
             var s = Math.max(1, Math.round((Date.now() - stats.started) / 1000));
-            text = (call.video ? 'Видеозвонок' : 'Аудиозвонок') + ', ' + (s < 60 ? s + ' с' : Math.round(s / 60) + ' мин');
+            text = (call.video ? 'Видеозвонок' : 'Аудиозвонок') + ', ' + (s < 60 ? s + ' с' : Math.round(s / 60) + ' мин') +
+                (stats.route ? (stats.route === 'relay' ? ', через сервер' : ', напрямую') : '');
         } else if (call.declined) {
             text = call.video ? 'Видеозвонок отклонён' : 'Звонок отклонён';
         } else if (call.answered) {
