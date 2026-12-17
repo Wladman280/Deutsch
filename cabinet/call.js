@@ -149,6 +149,7 @@
             $('local').srcObject = s;
             $('local').play().catch(function () {});
             announce();
+            minimize(); // окно звонка уходит в угол и не закрывает показываемый экран
             return (pc && videoSender(pc) || sender).replaceTrack(track);
         }).catch(function (e) {
             if (e && (e.name === 'NotAllowedError' || e.name === 'AbortError')) return; // человек передумал
@@ -430,7 +431,7 @@
                         status('Соединяю…');
                         return conn.setRemoteDescription(JSON.parse(rows[0].answer)).then(function () {
                             expect(conn, mine);
-                            forget(call);
+                            watchGone(call, conn, mine, started); // строку не удаляем: по её исчезновению поймём, что собеседник сбросил звонок
                             return true;
                         });
                     });
@@ -457,8 +458,24 @@
                         if (!rows.length) throw new Error('taken');
                     });
                 })
-                .then(function () { expect(conn, mine); });
+                .then(function () {
+                    expect(conn, mine);
+                    watchGone(call, conn, mine, Date.parse(found.created_at) || Date.now());
+                });
         }).catch(function (e) { if (current === call) fail(e); });
+    }
+    // пока связь не установилась, собеседник мог сбросить звонок: его «bye» ещё некуда идти, зато строка вызова
+    // в базе исчезает. Ученик видит строку только 5 минут после создания, поэтому старые вызовы не проверяем
+    function watchGone(call, conn, mine, since) {
+        if (Date.now() - since > 4 * 60000) return;
+        var ticks = 0, id = setInterval(function () {
+            if (mine !== attempt || connected(conn) || ++ticks > 20) return clearInterval(id);
+            api('/rest/v1/calls?select=call_id&call_id=eq.' + call.callId).then(function (rows) {
+                if (mine !== attempt || connected(conn) || rows.length) return;
+                clearInterval(id);
+                finish('Собеседник завершил звонок.');
+            }).catch(function () {});
+        }, 2000);
     }
 
 
@@ -841,6 +858,7 @@
     // завершить и вернуться в чат с тем, с кем говорили
     function finish(text) {
         var peer = current && current.student;
+        forget(current); // убрать вызов из базы (если уже убран, ничего не случится)
         stop();
         if (hooks.ended) hooks.ended(peer, text);
     }

@@ -1050,7 +1050,7 @@
     // ---------- оболочка ----------
     function menu() {
         return teacher()
-            ? [['chat', 'Чат'], ['people', 'Ученики'], ['register', 'Регистрация'], ['tasks', 'Задания'], ['materials', 'Материалы'], ['traffic', 'Трафик'], ['profile', 'Профиль']]
+            ? [['chat', 'Чат'], ['tasks', 'Задания'], ['materials', 'Материалы'], ['people', 'Ученики'], ['register', 'Регистрация'], ['traffic', 'Трафик'], ['profile', 'Профиль']]
             : [['chat', 'Чат'], ['tasks', 'Задания'], ['materials', 'Материалы'], ['profile', 'Профиль']];
     }
     function open(name) {
