@@ -336,3 +336,6 @@ button.hang { background: #e11d48; }
 .idle-ask { position: fixed; z-index: 60; top: 50%; left: 50%; display: grid; gap: 10px; width: min(88vw, 340px); padding: 22px; border-radius: 18px; background: var(--navy, #0d1537); color: #fff; text-align: center; box-shadow: 0 24px 60px rgba(0, 0, 0, .55); transform: translate(-50%, -50%); }
 .idle-ask p { margin: 0; font-size: 22px; font-weight: 600; }
 .idle-ask span { opacity: .8; }
+
+.avatar.to-chat { cursor: pointer; transition: transform .15s, box-shadow .15s; }
+.avatar.to-chat:hover { transform: scale(1.06); box-shadow: 0 0 0 3px rgba(255,255,255,.35); }

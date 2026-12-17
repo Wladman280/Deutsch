@@ -809,7 +809,13 @@
                     openCards[u.id] = !expanded;
                 }, 'student-card-toggle');
                 var head = el(toggle, 'div', '', 'head');
-                avatar(head, u.id, u.name, 'big');
+                var pic = avatar(head, u.id, u.name, 'big');
+                // нажатие на фото открывает чат с этим учеником (чат есть только с учениками)
+                if (u.role === 'student') {
+                    pic.classList.add('to-chat');
+                    pic.title = 'Открыть чат с учеником';
+                    pic.onclick = function (e) { e.stopPropagation(); toChat(u.id); };
+                }
                 var info = el(head, 'div', '', 'title');
                 el(info, 'h3', u.name);
                 if (u.role !== 'student') el(el(info, 'div', '', 'student-details'), 'span', ROLES[u.role]);
