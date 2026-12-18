@@ -113,6 +113,18 @@
     function remoteScreen(on) {
         $('remote').classList.toggle('screen', on);
         if (current && current.connected) status(on ? 'Собеседник показывает экран.' : 'Соединено.');
+        // на телефоне своё окно закрывает часть чужого экрана: прячем его, вернуть можно кнопкой
+        $('hideself').hidden = !on;
+        hideSelf(on && isPhone());
+    }
+    function isPhone() {
+        var ua = navigator.userAgent || '';
+        return (navigator.userAgentData && navigator.userAgentData.mobile) || /Android|iPhone|iPod|Mobile/i.test(ua);
+    }
+    function hideSelf(value) {
+        if (value && swapped) swap(); // иначе спрятали бы весь экран собеседника
+        $('callview').classList.toggle('noself', !!value);
+        $('hideself').textContent = value ? '🙂 Показать себя' : '🙈 Скрыть себя';
     }
     // как выглядит моё окно: экран целиком и без зеркала, камера — как в зеркале
     function look() {
@@ -288,6 +300,8 @@
         $('float').hidden = true;
         $('share').disabled = false;
         $('remote').classList.remove('screen');
+        $('hideself').hidden = true;
+        hideSelf(false);
         look();
         facing = 'user';
         $('local').classList.add('mirror');
@@ -418,7 +432,7 @@
             }).then(function (id) {
                 call.callId = id;
                 if (mine !== attempt) { forget(call); still(mine); }
-                status(teacher() ? 'Ждём, пока ученик ответит…' : 'Ждём, пока учитель ответит…');
+                status('Ждём ответа: ' + (call.name || 'собеседник') + '…'); // имя того, кому звоним, а не угадывание по своей роли
                 var started = Date.now();
                 poll(function () {
                     if (Date.now() - started > 5 * 60000) {
@@ -847,6 +861,8 @@
         if (document.pictureInPictureElement) document.exitPictureInPicture().catch(function () {});
         $('remote').classList.remove('screen');
         $('local').classList.remove('screen');
+        $('hideself').hidden = true;
+        $('callview').classList.remove('noself');
         $('callview').hidden = true;
         undock();
         clearTimeout(uiTimer);
@@ -883,6 +899,7 @@
     $('flip').onclick = flip;
     $('share').onclick = share;
     $('float').onclick = float;
+    $('hideself').onclick = function () { hideSelf(!$('callview').classList.contains('noself')); };
     $('callback').onclick = minimize;
     $('netbtn').onclick = function () { $('netinfo').hidden = !$('netinfo').hidden; };
     // нажатие на свёрнутый звонок разворачивает его, а перетаскивание двигает

@@ -339,3 +339,6 @@ button.hang { background: #e11d48; }
 
 .avatar.to-chat { cursor: pointer; transition: transform .15s, box-shadow .15s; }
 .avatar.to-chat:hover { transform: scale(1.06); box-shadow: 0 0 0 3px rgba(255,255,255,.35); }
+
+/* своё окно спрятано, пока собеседник показывает экран */
+#callview.noself video#local { display: none; }
