@@ -47,18 +47,12 @@ function recipients(list, owner, fromOwner) {
     return owner.active ? [owner] : [];
 }
 
-// не дублируем: если человек сейчас в кабинете (страница сама покажет уведомление), пуш не нужен
-async function away(ids) {
-    if (!ids.length) return [];
-    const rows = await get('presence?select=user_id,seen_at,online&user_id=in.(' + ids.join(',') + ')');
-    const here = new Set(rows.filter((r) => r.online && Date.now() - Date.parse(r.seen_at) < 60000).map((r) => r.user_id));
-    return ids.filter((id) => !here.has(id));
-}
-
-async function send(ids, payload, always) {
-    const need = always ? ids : await away(ids);
-    if (!need.length) return;
-    const subs = await get('push_subs?select=endpoint,sub,user_id&user_id=in.(' + need.join(',') + ')');
+// Пуш уходит на все устройства человека, даже если он «в сети» на другом: иначе открытая вкладка
+// на компьютере глушила бы телефон. Дубль на компьютере не появится: sw.js не показывает
+// уведомление, если окно кабинета сейчас на виду, а страница в фоне ставит тот же tag.
+async function send(ids, payload) {
+    if (!ids.length) return;
+    const subs = await get('push_subs?select=endpoint,sub,user_id&user_id=in.(' + ids.join(',') + ')');
     await Promise.all(subs.map(async (s) => {
         try {
             await webpush.sendNotification(s.sub, JSON.stringify(payload), { TTL: payload.tag === 'call' ? 60 : 86400, urgency: 'high' });
@@ -121,7 +115,7 @@ async function arrivals(list) {
         const person = list[r.user_id];
         if (!firstSeen && person && person.role === 'student' && person.active && on && (!old || (!old.on && now - old.last > GAP))) {
             await send(recipients(list, person, true).map((p) => p.id),
-                { title: person.name || 'Ученик', body: 'зашёл(а) в кабинет', tag: 'arrival-' + person.id, url: SITE + '#chat' }, true);
+                { title: person.name || 'Ученик', body: 'зашёл(а) в кабинет', tag: 'arrival-' + person.id, url: SITE + '#chat' });
         }
         state[r.user_id] = { on, last: on ? now : (old ? old.last : Date.parse(r.seen_at)) };
     }

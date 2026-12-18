@@ -1446,6 +1446,10 @@
     };
     $('answer').onclick = answerCall;
     $('bell').onclick = function () {
+        // iPhone присылает уведомления только сайту, открытому со значка на экране «Домой»
+        var apple = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+        var home = (window.matchMedia && matchMedia('(display-mode: standalone)').matches) || navigator.standalone === true;
+        if (apple && !home) return status('На iPhone: «Поделиться» → «На экран Домой», откройте кабинет с нового значка, войдите и нажмите 🔔.');
         notify.toggle().then(function (now) {
             bell();
             if (now === 'on') pushOn(); else if (now === 'off') pushOff();
