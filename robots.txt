@@ -1,0 +1,6 @@
+User-agent: *
+Allow: /
+Disallow: /cabinet/
+Disallow: /admin.html
+
+Sitemap: https://de29.ru/sitemap.xml
