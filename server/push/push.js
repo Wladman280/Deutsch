@@ -7,7 +7,7 @@ const webpush = require('web-push');
 const URL = (process.env.SUPABASE_URL || '').replace(/\/$/, '');
 const KEY = process.env.SERVICE_KEY || '';
 const VAPID_FILE = process.env.VAPID_FILE || '/etc/deutsch-push/vapid.json';
-const SITE = process.env.SITE_URL || 'https://wladman280.github.io/Deutsch/cabinet/';
+const SITE = process.env.SITE_URL || 'https://de29.ru/cabinet/';
 if (!URL || !KEY) { console.error('Нужны SUPABASE_URL и SERVICE_KEY'); process.exit(1); }
 
 const headers = { apikey: KEY, 'Content-Type': 'application/json' };
