@@ -118,7 +118,8 @@ const json = (body, status) => new Response(JSON.stringify(body), { status: stat
 
 async function handle(req, env) {
     if (req.method === 'OPTIONS') return new Response(null, { headers: cors });
-    if (!env.SUPABASE_URL || !env.SERVICE_KEY) return json({ error: 'не заданы SUPABASE_URL и SERVICE_KEY' }, 500);
+    const missing = ['SUPABASE_URL', 'SERVICE_KEY'].filter((name) => !env[name]);
+    if (missing.length) return json({ error: 'не задано: ' + missing.join(', '), seen: Object.keys(env || {}) }, 500);
     const db = database(env);
     const keys = await vapidKeys(db);
     const site = env.SITE_URL || 'https://de29.ru/cabinet/';
