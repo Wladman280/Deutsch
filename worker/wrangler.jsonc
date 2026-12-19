@@ -1,0 +1,10 @@
+{
+  // Настройки воркера уведомлений для Cloudflare (деплой из GitHub, папка worker/)
+  "name": "deutsch-push",
+  "main": "push.js",
+  "compatibility_date": "2026-01-01",
+  // Адрес базы не секретный (он есть в cabinet/config.js). Ключ SERVICE_KEY задаётся в панели Cloudflare как Secret.
+  "vars": { "SUPABASE_URL": "https://b9a2523710f7c1f5caa443037e56b143.supa.tatcloud.ru" },
+  // не стирать переменные, добавленные в панели
+  "keep_vars": true
+}
