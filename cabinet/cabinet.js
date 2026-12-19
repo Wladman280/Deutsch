@@ -7,10 +7,8 @@
     function status(text) { $('status').textContent = text || ''; }
     function failed(e) { status('Не получилось: ' + ((e && e.message) || 'нет связи с базой')); }
     function rest(path, method, body, headers) { return api('/rest/v1/' + path, method, body, headers); }
-    // сообщаем функции «push», что появилось сообщение или звонок: она отправит уведомление получателю
-    window.pushPing = function (data) {
-        api('/functions/v1/push', 'POST', data).catch(function () { /* уведомление необязательно */ });
-    };
+    // сообщаем воркеру уведомлений, что появилось сообщение или звонок: он отправит уведомление получателю
+    window.pushPing = function (data) { window.pushCall(data); };
     function rpc(name, body) { return rest('rpc/' + name, 'POST', body || {}); }
     function teacher() { return me.role !== 'student'; }
 
@@ -1394,19 +1392,19 @@
         return Uint8Array.from(raw, function (c) { return c.charCodeAt(0); });
     }
     // оформить подписку этого устройства; результат — короткий текст для проверки
-    function CFG_URL() { return window.CABINET.URL; }
     function pushOn() {
         if (!navigator.serviceWorker || !window.PushManager || !window.Notification) return Promise.resolve('не поддерживается этим браузером');
         if (Notification.permission !== 'granted') return Promise.resolve('нет разрешения на уведомления');
         return navigator.serviceWorker.ready.then(function (reg) {
             return rpc('push_key').then(function (key) {
                 if (key) return key;
-                // ключа ещё нет: Edge Function «push» создаёт его при первом обращении
-                return fetch(CFG_URL() + '/functions/v1/push', { headers: { apikey: window.CABINET.KEY } })
+                // ключа ещё нет: воркер уведомлений создаёт его при первом обращении
+                if (!window.CABINET.PUSH) return null;
+                return fetch(window.CABINET.PUSH)
                     .then(function (r) { return r.ok ? r.json() : null; })
                     .then(function (d) { return d && d.publicKey; }, function () { return null; });
             }).then(function (key) {
-                if (!key) return 'сервер уведомлений ещё не подключён (нужны db/push.sql и функция push в Edge Functions)';
+                if (!key) return 'сервер уведомлений ещё не подключён (нужны db/push.sql, db/push-worker.sql и воркер, см. worker/README.md)';
                 return reg.pushManager.getSubscription().then(function (sub) {
                     return sub || reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: keyBytes(key) });
                 }).then(function (sub) {

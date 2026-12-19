@@ -76,6 +76,21 @@
             return renew().then(send);
         });
     }
+    // сообщает воркеру уведомлений о новом сообщении или звонке; ошибки не мешают работе кабинета
+    window.pushCall = function (data) {
+        if (!CFG.PUSH || !session) return Promise.resolve();
+        var send = function () {
+            return fetch(CFG.PUSH, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json', apikey: CFG.KEY, Authorization: 'Bearer ' + session.access_token },
+                body: JSON.stringify(data)
+            }).then(function (r) { if (r.status === 401) throw Object.assign(new Error('401'), { status: 401 }); });
+        };
+        return send().catch(function (e) {
+            if (e.status !== 401 || !session) return;
+            return renew().then(send).catch(function () {});
+        }).catch(function () {});
+    };
     window.api = api;
     window.storage = storage;
     window.account = {
