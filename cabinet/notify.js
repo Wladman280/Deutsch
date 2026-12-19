@@ -39,8 +39,30 @@
         return 'off';
     }
 
+    // как снять запрет: браузер хранит его для каждого сайта отдельно, из страницы его снять нельзя
+    function help() {
+        var ua = navigator.userAgent;
+        var apple = /iPhone|iPad|iPod/.test(ua) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+        var home = window.navigator.standalone || (window.matchMedia && matchMedia('(display-mode: standalone)').matches);
+        if (apple) return home
+            ? 'iPhone: Настройки → Уведомления → Кабинет → включите «Допуск уведомлений». Потом откройте кабинет заново.'
+            : 'iPhone: сначала «Поделиться» → «На экран Домой», откройте кабинет с нового значка, войдите и нажмите 🔔.';
+        if (/Android/.test(ua)) return 'Android: нажмите значок замка или настроек слева от адреса → «Разрешения» (или «Настройки сайта») → «Уведомления» → «Разрешить». Потом обновите страницу. Если значка нет: Chrome → ⋮ → Настройки → Настройки сайтов → Уведомления → de29.ru → «Разрешить».';
+        if (/Firefox/.test(ua)) return 'Firefox: нажмите значок замка слева от адреса → «Разрешения» → у пункта «Отправлять уведомления» уберите запрет. Потом обновите страницу.';
+        if (/Safari/.test(ua) && !/Chrome|Chromium|Edg/.test(ua)) return 'Safari: меню Safari → Настройки → Веб-сайты → Уведомления → de29.ru → «Разрешить». Потом обновите страницу.';
+        return 'Компьютер: нажмите значок замка слева от адреса → «Настройки сайта» → «Уведомления» → «Разрешить». Потом обновите страницу.';
+    }
+    // можно ли вообще спрашивать: только по https, у iPhone ещё и со значка «Домой»
+    function problem() {
+        if (!window.isSecureContext) return 'Страница открыта не по https, браузер не даёт уведомления.';
+        if (!window.Notification) return 'Этот браузер не умеет показывать уведомления. На iPhone добавьте кабинет на экран «Домой» и откройте с него.';
+        return '';
+    }
+
     window.notify = {
         unlock: unlock,
+        help: help,
+        problem: problem,
         state: state,
         // нажатие на переключатель: включить или выключить
         toggle: function () {
@@ -48,11 +70,17 @@
                 choose('0');
                 return Promise.resolve('off');
             }
-            choose('1');
             unlock();
+            // вопрос задаём сразу в нажатии: иначе браузер его не покажет
             var ask = window.Notification && Notification.permission === 'default'
-                ? Promise.resolve(Notification.requestPermission()) : Promise.resolve();
+                ? new Promise(function (done) {
+                    var r = Notification.requestPermission(done);
+                    if (r && r.then) r.then(done, done);
+                }) : Promise.resolve();
             return ask.then(function () {
+                // если браузер запретил, выбор «включить» не запоминаем
+                if (window.Notification && Notification.permission === 'denied') return state();
+                choose('1');
                 if (audio) audio.resume().then(function () { window.notify.sound('message'); }).catch(function () {});
                 return state();
             });
@@ -86,12 +114,14 @@
             return Promise.all([wait, ask]).then(function () {
                 var lines = [window.notify.sound('call') ? 'Звук: сигнал подан. Не слышно — проверьте громкость и беззвучный режим.'
                     : 'Звук: браузер не разрешил.'];
-                if (!window.Notification) {
-                    lines.push('Уведомления: этот браузер их не поддерживает. На iPhone добавьте кабинет на экран «Домой» и откройте с него.');
+                if (problem()) {
+                    lines.push('Уведомления: ' + problem());
                     return lines.join('\n');
                 }
                 if (Notification.permission !== 'granted') {
-                    lines.push('Уведомления: запрещены. Разрешите их в настройках браузера или телефона для этого сайта.');
+                    lines.push(Notification.permission === 'denied'
+                        ? 'Уведомления: запрещены для этого сайта. ' + help()
+                        : 'Уведомления: разрешение не выдано. Нажмите «Разрешить» в вопросе браузера или включите колокольчик вверху.');
                     return lines.join('\n');
                 }
                 var options = { body: 'Так будет выглядеть уведомление', tag: 'test' };

@@ -1055,6 +1055,7 @@
         var ios = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
         var installed = window.navigator.standalone || (window.matchMedia && matchMedia('(display-mode: standalone)').matches);
         if (ios && !installed) el(check, 'p', 'На iPhone уведомления при свёрнутом кабинете работают, только если добавить его на экран «Домой»: кнопка «Поделиться» → «На экран “Домой”», затем откройте кабинет с этой иконки и включите колокольчик.', 'warn');
+        if (notify.state() === 'denied') el(check, 'p', 'Уведомления запрещены для этого сайта. ' + notify.help(), 'warn');
         result = el(check, 'p');
         form(box, 'Смена пароля', [
             ['a', 'Новый пароль (не короче 8 знаков)', 'input', { type: 'password', minLength: 8, maxLength: 72, autocomplete: 'new-password' }],
@@ -1453,7 +1454,8 @@
         notify.toggle().then(function (now) {
             bell();
             if (now === 'on') pushOn(); else if (now === 'off') pushOff();
-            if (now === 'denied') status('Уведомления запрещены: разрешите их для этого сайта в настройках браузера или телефона.');
+            if (notify.problem()) status(notify.problem());
+            else if (now === 'denied') status('Уведомления запрещены для этого сайта. ' + notify.help());
             else status(now === 'on' ? 'Звук и уведомления включены.' : 'Звук и уведомления выключены.');
         });
     };
