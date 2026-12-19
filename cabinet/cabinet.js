@@ -1404,7 +1404,7 @@
                     .then(function (r) { return r.ok ? r.json() : null; })
                     .then(function (d) { return d && d.publicKey; }, function () { return null; });
             }).then(function (key) {
-                if (!key) return 'сервер уведомлений ещё не подключён (нужны db/push.sql, db/push-worker.sql и воркер, см. worker/README.md)';
+                if (!key) return 'не настроены: уведомления работают, пока кабинет открыт или свёрнут (для закрытого нужен сервер уведомлений, см. worker/README.md)';
                 return reg.pushManager.getSubscription().then(function (sub) {
                     return sub || reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: keyBytes(key) });
                 }).then(function (sub) {
