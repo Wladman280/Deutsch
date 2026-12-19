@@ -2,7 +2,19 @@
 -- Выполнить один раз в SQL Editor ПОСЛЕ db/push.sql. Повторный запуск безопасен.
 begin;
 
-create extension if not exists pg_net;
+-- расширение pg_net (запросы из базы) включается в Studio: Database → Extensions → pg_net.
+-- Здесь только проверяем, что оно есть, и не падаем, если прав на создание нет.
+do $$
+begin
+  begin
+    create extension if not exists pg_net;
+  exception when others then
+    null;
+  end;
+  if to_regprocedure('net.http_post(text,jsonb,jsonb,jsonb,integer)') is null then
+    raise notice 'pg_net не включён: включите его в Studio (Database → Extensions) и запустите этот файл ещё раз';
+  end if;
+end $$;
 
 -- закрытый ключ VAPID создаёт и хранит сама функция
 alter table public.push_config add column if not exists private_key text;
