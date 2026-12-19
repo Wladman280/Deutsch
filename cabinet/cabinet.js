@@ -1387,12 +1387,19 @@
         return Uint8Array.from(raw, function (c) { return c.charCodeAt(0); });
     }
     // оформить подписку этого устройства; результат — короткий текст для проверки
+    function CFG_URL() { return window.CABINET.URL; }
     function pushOn() {
         if (!navigator.serviceWorker || !window.PushManager || !window.Notification) return Promise.resolve('не поддерживается этим браузером');
         if (Notification.permission !== 'granted') return Promise.resolve('нет разрешения на уведомления');
         return navigator.serviceWorker.ready.then(function (reg) {
             return rpc('push_key').then(function (key) {
-                if (!key) return 'сервер уведомлений ещё не подключён (нужны db/push.sql и server/setup-push.sh)';
+                if (key) return key;
+                // ключа ещё нет: Edge Function «push» создаёт его при первом обращении
+                return fetch(CFG_URL() + '/functions/v1/push', { headers: { apikey: window.CABINET.KEY } })
+                    .then(function (r) { return r.ok ? r.json() : null; })
+                    .then(function (d) { return d && d.publicKey; }, function () { return null; });
+            }).then(function (key) {
+                if (!key) return 'сервер уведомлений ещё не подключён (нужны db/push.sql, db/push-edge.sql и функция push в Edge Functions)';
                 return reg.pushManager.getSubscription().then(function (sub) {
                     return sub || reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: keyBytes(key) });
                 }).then(function (sub) {
