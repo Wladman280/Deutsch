@@ -7,6 +7,10 @@
     function status(text) { $('status').textContent = text || ''; }
     function failed(e) { status('Не получилось: ' + ((e && e.message) || 'нет связи с базой')); }
     function rest(path, method, body, headers) { return api('/rest/v1/' + path, method, body, headers); }
+    // сообщаем функции «push», что появилось сообщение или звонок: она отправит уведомление получателю
+    window.pushPing = function (data) {
+        api('/functions/v1/push', 'POST', data).catch(function () { /* уведомление необязательно */ });
+    };
     function rpc(name, body) { return rest('rpc/' + name, 'POST', body || {}); }
     function teacher() { return me.role !== 'student'; }
 
@@ -248,6 +252,8 @@
             return rest('messages', 'POST', {
                 student_id: room, body: name.slice(0, 255), file_path: path,
                 file_name: name.slice(-255), file_type: (file.type || '').split(';')[0].slice(0, 150), file_size: file.size
+            }, { Prefer: 'return=representation' }).then(function (rows) {
+                if (rows && rows[0]) window.pushPing({ kind: 'message', id: rows[0].id });
             });
         }).catch(function (e) {
             throw /bucket|file_|schema cache/i.test(e.message) ? new Error(SETUP) : e;
@@ -568,7 +574,8 @@
                     if (item) { item.message = rows[0]; content(item); }
                     stopEditing();
                 })
-                : rest('messages', 'POST', { student_id: room, body: body }).then(function () {
+                : rest('messages', 'POST', { student_id: room, body: body }, { Prefer: 'return=representation' }).then(function (rows) {
+                    if (rows && rows[0]) window.pushPing({ kind: 'message', id: rows[0].id });
                     text.value = '';
                     delete chatDrafts[room];
                     grow();
@@ -1399,7 +1406,7 @@
                     .then(function (r) { return r.ok ? r.json() : null; })
                     .then(function (d) { return d && d.publicKey; }, function () { return null; });
             }).then(function (key) {
-                if (!key) return 'сервер уведомлений ещё не подключён (нужны db/push.sql, db/push-edge.sql и функция push в Edge Functions)';
+                if (!key) return 'сервер уведомлений ещё не подключён (нужны db/push.sql и функция push в Edge Functions)';
                 return reg.pushManager.getSubscription().then(function (sub) {
                     return sub || reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: keyBytes(key) });
                 }).then(function (sub) {

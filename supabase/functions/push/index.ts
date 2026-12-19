@@ -1,8 +1,8 @@
 // Сервер уведомлений внутри Supabase (Edge Function «push»): вместо отдельного VPS.
-// База сама вызывает функцию при каждом новом сообщении или звонке (db/push-edge.sql),
-// функция шлёт Web Push на телефоны и компьютеры. Работает и при закрытом кабинете.
+// Кабинет сообщает функции о новом сообщении или звонке, функция шлёт Web Push на телефоны
+// и компьютеры получателей. Работает и при закрытом кабинете.
 // Включить: Edge Functions → push → Details → ВЫКЛЮЧИТЬ «Verify JWT»
-// (вызывает база по секрету из таблицы push_hook, а не по входу пользователя).
+// (вход пользователя функция проверяет сама).
 import webpush from "npm:web-push@3.6.7";
 
 const BASE = (Deno.env.get("SUPABASE_URL") ?? "").replace(/\/$/, "");
@@ -109,14 +109,32 @@ Deno.serve(async (req) => {
     // публичный ключ нужен странице, чтобы подписать устройство; он не секретный
     if (req.method === "GET") return json({ publicKey: k.publicKey });
 
-    // дальше только вызовы от самой базы
-    const hook = await get("push_hook?select=secret&id=eq.1");
-    if (!hook?.[0] || req.headers.get("x-hook-secret") !== hook[0].secret) return json({ error: "no access" }, 403);
+    // дальше только вошедшие в кабинет: узнаём, кто вызывает
+    const token = (req.headers.get("authorization") ?? "").replace(/^Bearer /i, "");
+    const who = await fetch(BASE + "/auth/v1/user", { headers: { apikey: KEY, Authorization: "Bearer " + token } });
+    if (!token || !who.ok) return json({ error: "no access" }, 401);
+    const user = await who.json() as { id: string };
 
-    const { table, record } = await req.json();
-    const sent = table === "messages" ? await onMessage(record)
-      : table === "calls" ? await onCall(record) : 0;
-    return json({ sent });
+    const body = await req.json();
+    const recent = (iso: string) => Date.now() - Date.parse(iso) < 5 * 60000;
+
+    if (body.kind === "message") {
+      const rows = await get("messages?select=id,student_id,sender_id,body,file_name,created_at&id=eq." + Number(body.id));
+      const m = rows?.[0];
+      // уведомление только о собственном свежем сообщении
+      if (!m || m.sender_id !== user.id || !recent(m.created_at)) return json({ sent: 0 });
+      return json({ sent: await onMessage(m) });
+    }
+    if (body.kind === "call") {
+      const rows = await get("calls?select=student_id,from_student,answer,created_at&student_id=eq." + encodeURIComponent(String(body.student_id)));
+      const c = rows?.[0];
+      if (!c || c.answer !== null || !recent(c.created_at)) return json({ sent: 0 });
+      const me: Person[] = await get("profiles?select=id,name,role,active&id=eq." + user.id);
+      const allowed = c.student_id === user.id || (me?.[0]?.active && (me[0].role === "admin" || me[0].role === "teacher"));
+      if (!allowed) return json({ error: "no access" }, 403);
+      return json({ sent: await onCall(c) });
+    }
+    return json({ sent: 0 });
   } catch (e) {
     console.error((e as Error).message);
     return json({ error: (e as Error).message }, 500);
