@@ -6,5 +6,8 @@
   // Адрес базы не секретный (он есть в cabinet/config.js). Ключ SERVICE_KEY задаётся в панели Cloudflare как Secret.
   "vars": { "SUPABASE_URL": "https://b9a2523710f7c1f5caa443037e56b143.supa.tatcloud.ru" },
   // не стирать переменные, добавленные в панели
-  "keep_vars": true
+  "keep_vars": true,
+  // публичный адрес вида deutsch-push.ИМЯ.workers.dev
+  "workers_dev": true,
+  "preview_urls": false
 }
