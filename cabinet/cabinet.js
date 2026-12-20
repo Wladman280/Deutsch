@@ -293,6 +293,8 @@
         // ученик не знает, кто из сотрудников его учитель: собеседником считаем того, кто писал ему последним
         var lately = function (id) {
             if (teacher() || !id || id === me.id || here.dataset.user === id) return;
+            // ученик видит только учителей: если о сотруднике нет ни фото, ни статуса (например, админ), его не подставляем
+            if (!seen[id] && !(photos && photos[id])) return;
             here.dataset.user = id;
             var fresh = avatar(document.createElement('span'), id, title);
             head.className = fresh.className;
