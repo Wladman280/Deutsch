@@ -410,13 +410,12 @@
         return done.catch(function () {});
     }
     function place(offer, call) {
-        var ping = function (value) { window.pushPing({ kind: 'call', student_id: call.student }); return value; };
-        if (!teacher()) return api('/rest/v1/rpc/student_call', 'POST', { p_offer: offer }).then(ping);
+        if (!teacher()) return api('/rest/v1/rpc/student_call', 'POST', { p_offer: offer });
         return api('/rest/v1/calls?student_id=eq.' + call.student, 'DELETE').then(function () {
             // учитель звонит админу из собственной комнаты: вызов помечен как «от ученика», чтобы админ его увидел
             return api('/rest/v1/calls', 'POST', { student_id: call.student, offer: offer, from_student: call.student === me.id },
                 { Prefer: 'return=representation' });
-        }).then(function (created) { ping(); return created[0].call_id; });
+        }).then(function (created) { return created[0].call_id; });
     }
 
     // student: чей звонок (для ученика это он сам), name: кого показать на экране
