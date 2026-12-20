@@ -215,7 +215,7 @@
                 calls.load(true);
                 fetched(m, function (url) {
                     media.src = url;
-                    if (type === 'img') media.onclick = function () { save(url, m.file_name); };
+                    if (type === 'img') media.onclick = function () { view(url, m.file_name); };
                 }).catch(function () { el(bubble, 'span', 'Файл не загрузился: ' + m.file_name); })
                     .then(function () { calls.load(false); });
             };
@@ -233,6 +233,40 @@
                 fetched(m, function (url) { save(url, m.file_name); }).catch(failed).then(function () { b.disabled = false; });
             }, 'file');
         }
+    }
+    // фото открывается сразу поверх чата, как в мессенджерах; скачать можно кнопкой
+    function view(url, name) {
+        var box = document.createElement('div');
+        box.className = 'viewer';
+        box.setAttribute('role', 'dialog');
+        box.setAttribute('aria-label', name || 'Фото');
+        var close = function () {
+            box.remove();
+            document.removeEventListener('keydown', onKey);
+        };
+        var onKey = function (e) { if (e.key === 'Escape') close(); };
+        var bar = document.createElement('div');
+        bar.className = 'viewer-bar';
+        var down = document.createElement('button');
+        down.type = 'button';
+        down.textContent = 'Скачать';
+        down.onclick = function (e) { e.stopPropagation(); save(url, name); };
+        var shut = document.createElement('button');
+        shut.type = 'button';
+        shut.textContent = '✕';
+        shut.setAttribute('aria-label', 'Закрыть');
+        shut.onclick = function (e) { e.stopPropagation(); close(); };
+        bar.appendChild(down);
+        bar.appendChild(shut);
+        var img = document.createElement('img');
+        img.src = url;
+        img.alt = name || '';
+        img.onclick = function (e) { e.stopPropagation(); };
+        box.onclick = close;
+        box.appendChild(bar);
+        box.appendChild(img);
+        document.body.appendChild(box);
+        document.addEventListener('keydown', onKey);
     }
     function save(url, name) {
         var a = link(document.body, '', url);
