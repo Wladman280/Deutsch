@@ -1,5 +1,5 @@
 -- Ученик видит только учителей (фото и «в сети»), а админа не видит.
--- Админ и учитель по-прежнему видят всех. Выполнить в SQL Editor после busy.sql и avatars.sql. Повторный запуск безопасен.
+-- Админ и учитель по-прежнему видят всех. Выполнить в SQL Editor после presence.sql и avatars.sql. Повторный запуск безопасен.
 begin;
 
 create or replace function public.is_teacher_user(p_user uuid) returns boolean
@@ -13,6 +13,9 @@ grant execute on function public.is_teacher_user(uuid) to authenticated;
 drop policy if exists avatars_read on public.avatars;
 create policy avatars_read on public.avatars for select to authenticated
   using (public.is_active() and (user_id = auth.uid() or public.is_teacher() or public.is_teacher_user(user_id)));
+
+-- столбец для статуса «занят» (если busy.sql не выполняли, добавится пустым и ничего не изменит)
+alter table public.presence add column if not exists busy_until timestamptz;
 
 -- «в сети»: ученику приходят только учителя
 drop function if exists public.presence_list();
