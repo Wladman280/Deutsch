@@ -7,8 +7,6 @@
     function status(text) { $('status').textContent = text || ''; }
     function failed(e) { status('Не получилось: ' + ((e && e.message) || 'нет связи с базой')); }
     function rest(path, method, body, headers) { return api('/rest/v1/' + path, method, body, headers); }
-    // сообщаем воркеру уведомлений, что появилось сообщение или звонок: он отправит уведомление получателю
-    window.pushPing = function (data) { window.pushCall(data); };
     function rpc(name, body) { return rest('rpc/' + name, 'POST', body || {}); }
     function teacher() { return me.role !== 'student'; }
 
@@ -250,8 +248,6 @@
             return rest('messages', 'POST', {
                 student_id: room, body: name.slice(0, 255), file_path: path,
                 file_name: name.slice(-255), file_type: (file.type || '').split(';')[0].slice(0, 150), file_size: file.size
-            }, { Prefer: 'return=representation' }).then(function (rows) {
-                if (rows && rows[0]) window.pushPing({ kind: 'message', id: rows[0].id });
             });
         }).catch(function (e) {
             throw /bucket|file_|schema cache/i.test(e.message) ? new Error(SETUP) : e;
@@ -572,8 +568,7 @@
                     if (item) { item.message = rows[0]; content(item); }
                     stopEditing();
                 })
-                : rest('messages', 'POST', { student_id: room, body: body }, { Prefer: 'return=representation' }).then(function (rows) {
-                    if (rows && rows[0]) window.pushPing({ kind: 'message', id: rows[0].id });
+                : rest('messages', 'POST', { student_id: room, body: body }).then(function () {
                     text.value = '';
                     delete chatDrafts[room];
                     grow();
@@ -1060,7 +1055,6 @@
         var ios = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
         var installed = window.navigator.standalone || (window.matchMedia && matchMedia('(display-mode: standalone)').matches);
         if (ios && !installed) el(check, 'p', 'На iPhone уведомления при свёрнутом кабинете работают, только если добавить его на экран «Домой»: кнопка «Поделиться» → «На экран “Домой”», затем откройте кабинет с этой иконки и включите колокольчик.', 'warn');
-        if (notify.state() === 'denied') el(check, 'p', 'Уведомления запрещены для этого сайта. ' + notify.help(), 'warn');
         result = el(check, 'p');
         form(box, 'Смена пароля', [
             ['a', 'Новый пароль (не короче 8 знаков)', 'input', { type: 'password', minLength: 8, maxLength: 72, autocomplete: 'new-password' }],
@@ -1397,14 +1391,7 @@
         if (Notification.permission !== 'granted') return Promise.resolve('нет разрешения на уведомления');
         return navigator.serviceWorker.ready.then(function (reg) {
             return rpc('push_key').then(function (key) {
-                if (key) return key;
-                // ключа ещё нет: воркер уведомлений создаёт его при первом обращении
-                if (!window.CABINET.PUSH) return null;
-                return fetch(window.CABINET.PUSH)
-                    .then(function (r) { return r.ok ? r.json() : null; })
-                    .then(function (d) { return d && d.publicKey; }, function () { return null; });
-            }).then(function (key) {
-                if (!key) return 'не настроены: уведомления работают, пока кабинет открыт или свёрнут (для закрытого нужен сервер уведомлений, см. worker/README.md)';
+                if (!key) return 'сервер уведомлений ещё не подключён (нужны db/push.sql и server/setup-push.sh)';
                 return reg.pushManager.getSubscription().then(function (sub) {
                     return sub || reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: keyBytes(key) });
                 }).then(function (sub) {
@@ -1466,8 +1453,7 @@
         notify.toggle().then(function (now) {
             bell();
             if (now === 'on') pushOn(); else if (now === 'off') pushOff();
-            if (notify.problem()) status(notify.problem());
-            else if (now === 'denied') status('Уведомления запрещены для этого сайта. ' + notify.help());
+            if (now === 'denied') status('Уведомления запрещены: разрешите их для этого сайта в настройках браузера или телефона.');
             else status(now === 'on' ? 'Звук и уведомления включены.' : 'Звук и уведомления выключены.');
         });
     };
