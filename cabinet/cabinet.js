@@ -480,9 +480,17 @@
         text.setAttribute('aria-label', 'Сообщение');
         var mic = icon(composer, '🎤', 'Записать голосовое', record);
         var cancel = icon(composer, '✕', 'Отменить запись', dropRecording);
-        cancel.hidden = true;
         var send = icon(composer, '➤', 'Отправить', null, 'send');
         send.type = 'submit';
+        // как в мессенджерах: пока поле пустое, вместо «Отправить» микрофон; как только начали писать, появляется «Отправить»
+        function layout() {
+            var typing = !!editing || !!text.value.trim(), rec = !!recorder;
+            clip.hidden = rec || !!editing;
+            mic.hidden = typing && !rec;
+            send.hidden = rec || !typing;
+            cancel.hidden = !rec;
+        }
+        layout();
 
         function sendFiles(files) {
             if (!files.length) return;
@@ -528,8 +536,7 @@
                 var idle = function () {
                     recorder = null;
                     mic.textContent = '🎤';
-                    cancel.hidden = true;
-                    clip.hidden = false;
+                    layout();
                 };
                 media.ondataavailable = function (e) { parts.push(e.data); };
                 media.onstop = function () {
@@ -545,8 +552,7 @@
                 };
                 media.start();
                 mic.textContent = '⏹';
-                cancel.hidden = false;
-                clip.hidden = true;
+                layout();
                 status('Идёт запись… ⏹ отправить, ✕ отменить.');
             }).catch(function () {
                 mic.disabled = false;
@@ -560,9 +566,11 @@
         };
         // недописанное не пропадает при переходе между чатами и после звонка
         text.value = chatDrafts[room] || '';
+        layout();
         text.oninput = function () {
             if (!editing) chatDrafts[room] = text.value;
             grow();
+            layout();
         };
         var draft = '';
         function startEditing(m) {
@@ -570,16 +578,16 @@
             if (!editing) draft = text.value;
             editing = m;
             note.hidden = false;
-            clip.hidden = mic.hidden = true;
             text.value = m.body;
+            layout();
             grow();
             text.focus();
         }
         function stopEditing() {
             editing = null;
             note.hidden = true;
-            clip.hidden = mic.hidden = false;
             text.value = draft;
+            layout();
             grow();
         }
         // на компьютере Enter отправляет, Shift+Enter переносит строку
@@ -607,6 +615,7 @@
                 : rest('messages', 'POST', { student_id: room, body: body }).then(function () {
                     text.value = '';
                     delete chatDrafts[room];
+                    layout();
                     grow();
                     return sent();
                 });
