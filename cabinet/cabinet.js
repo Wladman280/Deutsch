@@ -1201,6 +1201,8 @@
         document.title = (total ? '(' + total + ') ' : '') + TITLE;
         // число на значке установленного приложения (где это поддерживается)
         if (navigator.setAppBadge) (total ? navigator.setAppBadge(total) : navigator.clearAppBadge()).catch(function () {});
+        // то же число запоминаем для сервис-воркера: он прибавляет к нему новые сообщения при закрытом кабинете
+        try { if (window.caches) caches.open('badge').then(function (c) { c.put('n', new Response(String(total))); }).catch(function () {}); } catch (e) { /* не страшно */ }
     }
     function badge(parent, id) {
         var n = el(parent, 'span', '', 'badge');
