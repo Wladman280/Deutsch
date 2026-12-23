@@ -354,6 +354,34 @@
         var log = el(parent, 'div', '', 'log'), last = 0, busy = false, day = '';
         var mine = shown;
         var shownMessages = {}, ticks = 0, editing = null;
+        // отметки «прочитано»: ✓ отправлено, ✓✓ собеседник дочитал (нужен db/chat-reads.sql; без него отметок просто нет)
+        var readUpTo = null, marked = 0, reading = true;
+        function paint(item) {
+            if (!item.tick || readUpTo === null) return;
+            var done = item.message.id <= readUpTo;
+            item.tick.textContent = done ? '✓✓' : '✓';
+            item.tick.title = done ? 'Прочитано' : 'Отправлено';
+            item.tick.classList.toggle('seen', done);
+        }
+        function readState() {
+            if (!reading || mine !== shown) return Promise.resolve();
+            return rpc('read_by_others', { p_room: room }).then(function (n) {
+                if (mine !== shown) return;
+                readUpTo = +n || 0;
+                Object.keys(shownMessages).forEach(function (id) { paint(shownMessages[id]); });
+            }).catch(function (e) { if (/read_by_others|schema cache|not found/i.test(e.message)) reading = false; });
+        }
+        // я смотрю этот чат: сообщаю базе, что дочитал до последнего сообщения
+        function markRead() {
+            if (!reading || last <= marked || mine !== shown || tab !== 'chat' || document.hidden) return;
+            if (teacher() && room !== chatWith) return;
+            var id = last;
+            marked = id;
+            rpc('mark_read', { p_room: room, p_id: id }).catch(function (e) {
+                marked = 0;
+                if (/mark_read|schema cache|not found/i.test(e.message)) reading = false;
+            });
+        }
         var bottom = function () { log.scrollTop = log.scrollHeight; };
         // текст и время: перерисовываются, когда сообщение изменили
         function content(item) {
@@ -389,6 +417,7 @@
             if (m.file_path) attachment(item.body, m, bottom);
             var foot = el(b, 'div', '', 'foot');
             item.time = el(foot, 'time');
+            if (own) { item.tick = el(foot, 'span', '', 'tick'); paint(item); }
             if (teacher()) actions(item, foot, own);
             content(item);
         }
@@ -459,6 +488,7 @@
                     last = m.id;
                 });
                 if (rows.length && stick) bottom();
+                markRead();
             }).catch(failed).then(function () { busy = false; });
         };
         var sent = function () { return load().then(bottom); };
@@ -624,11 +654,11 @@
             }).then(function () { send.disabled = false; });
         };
         if (text.value) setTimeout(grow);
-        load();
+        load().then(readState);
         refresh = function () { load().then(sync).catch(failed); };
         chatTimer = setInterval(function () {
             if (document.hidden) return;
-            load().then(function () { if (++ticks % 2 === 0) return sync(); }).catch(failed);
+            load().then(function () { markRead(); readState(); if (++ticks % 2 === 0) return sync(); }).catch(failed);
         }, 3000);
     }
 
